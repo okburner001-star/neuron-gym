@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clearHistory, readLocalData, writePreference, writeReport } from '../src/storage.js';
+import { clearHistory, readLocalData, readModuleSettings, writePreference, writeReport } from '../src/storage.js';
 
 function browserStorage() {
   const values = new Map();
@@ -29,6 +29,8 @@ test('existing browser history remains readable alongside new independent report
   assert.equal(writeReport(newer), true);
   assert.equal(writeReport(latest), true);
   assert.equal(writeReport(latest), true);
+  assert.deepEqual(readModuleSettings('precision').types, ['symbol', 'check']);
+  assert.equal(writePreference('settings:precision', { types: ['symbol'], mode: 'intensive', duration: 60 }), true);
   assert.equal(writePreference('settings', { types: ['divide'], mode: 'normal', duration: 0 }), true);
   assert.equal(writePreference('preferences', { sound: true, motion: false }), true);
   assert.deepEqual(readLocalData().history, [latest, newer, previous]);
@@ -48,6 +50,7 @@ test('existing browser history remains readable alongside new independent report
   assert.equal(firstBrowser.getItem('neuron-gym:report:report-b'), null);
   assert.deepEqual(readLocalData().settings.types, ['divide']);
   assert.deepEqual(readLocalData().preferences, { sound: true, motion: false });
+  assert.deepEqual(readModuleSettings('precision'), { types: ['symbol'], mode: 'intensive', duration: 60 });
   assert.equal(firstBrowser.getItem('another-app:history'), 'keep');
 });
 

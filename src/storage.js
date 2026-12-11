@@ -1,4 +1,4 @@
-import { defaults } from './content.js';
+import { durationOptions, modes, moduleTypes, settingsFor, settingsKey } from './content.js';
 
 const prefix = 'neuron-gym:';
 const reportPrefix = prefix + 'report:';
@@ -28,10 +28,20 @@ export function readHistory() {
     .sort((a, b) => b.date - a.date);
 }
 
+export function readModuleSettings(module) {
+  const defaults = settingsFor(module);
+  const saved = read(prefix + settingsKey(module), defaults);
+  return {
+    types: Array.isArray(saved.types) ? [...new Set(saved.types.filter(type => Object.hasOwn(moduleTypes[module], type)))] : defaults.types,
+    mode: Object.hasOwn(modes, saved.mode) ? saved.mode : defaults.mode,
+    duration: durationOptions.includes(saved.duration) ? saved.duration : defaults.duration,
+  };
+}
+
 export function readLocalData() {
   return {
     history: readHistory(),
-    settings: read(prefix + 'settings', defaults),
+    settings: readModuleSettings('memory'),
     preferences: read(prefix + 'preferences', { sound: false, motion: true }),
   };
 }

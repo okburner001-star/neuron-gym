@@ -1,11 +1,13 @@
 export const modules = [
-  ['工作记忆', '口算、数字序列与空间记忆', 'memory', 'blue'],
-  ['细节识别', '符号搜索与差异识别', 'precision', 'mint'],
-  ['抽象归纳', '信息分类与规律识别', 'abstraction', 'violet'],
-  ['逻辑推理', '因果关系与假设验证', 'reasoning', 'amber'],
-  ['决策能力', '风险评估与优先级判断', 'decision', 'sky'],
-  ['表达能力', '即兴表达与观点组织', 'articulation', 'rose'],
+  ['工作记忆', '口算、比例和倒序记忆', 'memory', 'blue'],
+  ['细节识别', '符号搜索与规则核验', 'precision', 'mint'],
+  ['抽象归纳', '共同规律与信息归纳', 'abstraction', 'violet'],
+  ['逻辑推理', '关系推导与假设验证', 'reasoning', 'amber'],
+  ['决策能力', '资源分配与优先级判断', 'decision', 'sky'],
+  ['表达能力', '结构排序与核心表达', 'articulation', 'rose'],
 ];
+
+export const moduleInfo = Object.fromEntries(modules.map(entry => [entry[2], entry]));
 
 export const operations = {
   add: ['加法', '+'],
@@ -20,7 +22,19 @@ export const applications = {
   area: ['面积', 'cm²'],
   physics: ['物理', 'v'],
 };
-export const questionTypes = { ...operations, ...applications };
+export const recall = {
+  percent: ['百分比', '%'],
+  reverse: ['倒序记忆', '↶'],
+};
+export const moduleTypes = {
+  memory: { ...operations, ...applications, ...recall },
+  precision: { symbol: ['符号搜索', '◎'], check: ['规则核验', '✓'] },
+  abstraction: { pattern: ['共同规律', '◇'], gist: ['信息归纳', '≋'] },
+  reasoning: { relation: ['关系推导', '↔'], experiment: ['假设验证', '?'] },
+  decision: { budget: ['资源分配', '↗'], priority: ['优先级判断', '≻'] },
+  articulation: { sequence: ['结构排序', '≡'], summary: ['核心表达', '↳'] },
+};
+export const questionTypes = Object.assign({}, ...Object.values(moduleTypes));
 
 export const modes = {
   normal: ['正常', '初中 · 两位数、多步运算'],
@@ -35,4 +49,18 @@ export const durations = {
   0: '不限时',
 };
 export const durationOptions = [60, 180, 300, 0];
-export const defaults = { types: Object.keys(questionTypes), mode: 'normal', duration: 180 };
+export const defaults = { types: Object.keys(moduleTypes.memory), mode: 'normal', duration: 180 };
+
+export const choiceModes = {
+  normal: ['正常', '单一规则与直接判断'],
+  intensive: ['加强', '组合条件与多步判断'],
+  random: ['随机', '混合两档难度'],
+};
+
+export function settingsFor(module) {
+  return module === 'memory' ? defaults : { ...defaults, types: Object.keys(moduleTypes[module]) };
+}
+
+export function settingsKey(module) {
+  return module === 'memory' ? 'settings' : 'settings:' + module;
+}

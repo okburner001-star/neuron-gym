@@ -152,3 +152,28 @@ export function generateQuestion(type, difficulty, available, draw) {
   const question = generator ? generator(high, draw) : arithmetic(type, high, available, draw);
   return { type, difficulty, ...question };
 }
+
+export function memoryQuestion(type, difficulty, available, draw) {
+  const high = difficulty === 3;
+  const base = { id: type, contentVersion: 'templates.1', type, difficulty };
+  if (type === 'reverse') {
+    const length = high ? 6 : 4;
+    const digits = Array.from({ length }, () => draw(0, 9));
+    return {
+      ...base, rule: 'digits.1', expression: digits.join(' '),
+      value: digits.reverse().join(''), previewMs: high ? 5000 : 4000,
+      explanation: '从最后一位开始，按相反的顺序输入全部数字。',
+    };
+  }
+  if (type === 'percent') {
+    const whole = 20 * (high ? draw(15, 49) : draw(2, 4));
+    const percent = 5 * draw(3, 16);
+    const value = whole * percent / 100;
+    return {
+      ...base, rule: 'integer.1', expression: `${whole} 的 ${percent}% 是多少？`,
+      instruction: '计算百分比', value,
+      explanation: `${whole} × ${percent} ÷ 100 = ${value}。`,
+    };
+  }
+  return { ...base, rule: 'integer.1', ...generateQuestion(type, difficulty, available, draw) };
+}

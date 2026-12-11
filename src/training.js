@@ -1,26 +1,37 @@
-import { generateQuestion } from './questions.js';
+import { moduleTypes } from './content.js';
+import { objectiveQuestion } from './objective.js';
+import { memoryQuestion } from './questions.js';
+export { summarize } from './scoring.js';
 
 export function makeQuestion(settings, history = [], previous, random = Math.random) {
+  const module = settings.module ?? 'memory';
+  const catalog = Object.hasOwn(moduleTypes, module) ? moduleTypes[module] : {};
+  const types = [...new Set(settings.types.filter(type => Object.hasOwn(catalog, type)))];
+  if (!types.length) return null;
   const between = (min, max) => min + Math.floor(random() * (max - min + 1));
-  const attempts = history.flatMap(report => report.attempts).slice(-30);
+  const attempts = [];
+  if (settings.mode === 'intensive') {
+    for (let index = history.length - 1; index >= 0 && attempts.length < 30; index--) {
+      const report = history[index];
+      if ((report.module ?? 'memory') === module) {
+        attempts.push(...report.attempts.slice(-(30 - attempts.length)));
+      }
+    }
+  }
   const difficulty = settings.mode === 'random' ? between(2, 3) : settings.mode === 'intensive' ? 3 : 2;
-  const pool = settings.types.flatMap(type => [
+  const pool = types.flatMap(type => [
     type,
-    ...attempts.filter(answer => answer.type === type && !answer.correct && settings.mode === 'intensive').map(() => type),
+    ...attempts.filter(answer => answer.type === type && !answer.correct).map(() => type),
   ]);
   let question;
   for (let retries = 0; retries < 5; retries++) {
     const type = pool[between(0, pool.length - 1)];
-    question = generateQuestion(type, difficulty, settings.types, between);
+    question = module === 'memory'
+      ? memoryQuestion(type, difficulty, types, between)
+      : objectiveQuestion(type, difficulty, between, previous);
     if (question.expression !== previous) break;
   }
   return question;
-}
-
-export function summarize(attempts) {
-  const total = attempts.length;
-  const correct = attempts.filter(answer => answer.correct).length;
-  return { total, correct, accuracy: total ? Math.round(correct * 100 / total) : null };
 }
 
 export function clock(seconds) {
