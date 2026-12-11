@@ -1,6 +1,7 @@
 import { applications, choiceModes, durationOptions, durations, modes, moduleInfo, modules, moduleTypes, operations, questionTypes, recall, settingsKey } from './content.js';
+import { writtenBank } from './written.js';
 import { clock, makeQuestion } from './training.js';
-import { answerInput, answerLabel, scoreAnswer, summarize } from './scoring.js';
+import { answerInput, answerLabel, scoreAnswer, summarize, writtenLimit } from './scoring.js';
 
 import { brand, button, dock, icon, intro, navigation } from './components.js';
 import { clearHistory, isHistoryKey, readHistory, readLocalData, readModuleSettings, writePreference, writeReport } from './storage.js';
@@ -8,6 +9,7 @@ import { clearHistory, isHistoryKey, readHistory, readLocalData, readModuleSetti
 const app = document.querySelector('#app');
 let { settings, preferences, history } = readLocalData();
 let selectedModule = 'memory';
+let selectedFormat = 'objective';
 const savedSettings = new Map([['memory', settings]]);
 const unsavedReports = [];
 const escapeHtml = value => String(value).replace(/[&<>]/g, char =>
@@ -39,34 +41,47 @@ function home() {
     <div class="hero-content"><span class="eyebrow">工作记忆 · 自由训练</span><h2>口算训练</h2><p>选择题型和训练时长，按自己的节奏练习。</p>
     ${button('module:memory', '设置口算训练 <span aria-hidden="true">→</span>')}</div>
   </section>
-  <div class="stats home-stats"><div><small>训练次数</small><strong>${count}<em> 次</em></strong></div><div><small>累计答题</small><strong>${overall.total}<em> 题</em></strong></div><div><small>训练正确率</small><strong>${overall.accuracy === null ? '—' : overall.accuracy + '%'}</strong></div></div>
+  <div class="stats home-stats"><div><small>训练次数</small><strong>${count}<em> 次</em></strong></div><div><small>累计答题</small><strong>${answers.length}<em> 题</em></strong></div><div><small>客观题正确率</small><strong>${overall.accuracy === null ? '—' : overall.accuracy + '%'}</strong></div></div>
   <section><div class="heading-row"><h2>训练模块</h2>${button('go:free', '自由训练 →', 'text')}</div>${moduleGrid()}</section>`;
+}
+function writtenEntry() {
+  return `<section class="card"><h2>文字练习</h2><p>商业、音乐、科技公司、医疗、公共政策、保险和生活案例。用自己的话作答，提交后查看参考思路。</p>
+    <div class="written-links">${Object.keys(writtenBank).map(module =>
+      button('written:' + module, titleFor(module) + ' · 文字练习', 'secondary')).join('')}</div></section>`;
 }
 function free() {
   return `${intro('自由训练', '选择想练习的认知模块，按自己的节奏开始。')}
   <div class="heading-row"><h2>训练模块</h2></div>${moduleGrid()}
+  ${writtenEntry()}
   <section class="card exercise-card">${icon('memory', 'blue')}<div><h2>口算训练</h2><p>多步运算、方程和应用题，支持计时和不限时。</p></div>${button('module:memory', '选择口算')}</section>`;
 }
 function trainingSettings() {
-  const selected = settings.types.length;
+  const written = selectedFormat === 'written';
+  const selected = settings.types?.length ?? 0;
   const memory = selectedModule === 'memory';
   const catalog = moduleTypes[selectedModule];
-  const modeChoices = memory ? modes : choiceModes;
+  const modeChoices = written ? {
+    normal: ['正常', '短案例与明确任务'],
+    intensive: ['加强', '多条件与证据取舍'],
+    random: ['随机', '混合两档案例'],
+  } : memory ? modes : choiceModes;
   const choices = catalog => Object.entries(catalog).map(([id, [label, sign]]) =>
     `<button class="choice" data-action="type:${id}" aria-pressed="${settings.types.includes(id)}"><b aria-hidden="true">${sign}</b>${label}</button>`).join('');
-  return `<section class="intro"><button class="back" data-action="go:free">‹ 自由训练</button><h1>${memory ? '口算与记忆设置' : titleFor(selectedModule) + '设置'}</h1><p>选择想练习的题型、模式和时长。</p></section>
-  <fieldset class="card"><legend>题型 <small>已选 ${selected} / ${Object.keys(catalog).length}</small></legend>
+  return `<section class="intro"><button class="back" data-action="go:free">‹ 自由训练</button><h1>${written ? titleFor(selectedModule) + ' · 文字练习' : memory ? '口算与记忆设置' : titleFor(selectedModule) + '设置'}</h1><p>${written ? '先写下你的思路，再对照参考和自评要点。' : '选择想练习的题型、模式和时长。'}</p></section>
+  ${!written && Object.hasOwn(writtenBank, selectedModule) ?
+    `<section class="card exercise-card"><div><h2>文字练习</h2><p>用文字解释你的判断。</p></div>${button('written:' + selectedModule, '进入文字练习', 'secondary')}</section>` : ''}
+  ${written ? '' : `<fieldset class="card"><legend>题型 <small>已选 ${selected} / ${Object.keys(catalog).length}</small></legend>
   ${memory ? `<p class="choice-label">多步运算</p><div class="choices operation-choices">${choices(operations)}</div>
   <p class="choice-label">方程与应用</p><div class="choices operation-choices">${choices(applications)}</div>
   <p class="choice-label">比例与数字记忆</p><div class="choices operation-choices">${choices(recall)}</div>`
     : `<div class="choices operation-choices">${choices(catalog)}</div>`}
-  <div class="utilities">${button('types:all', '全选', 'text')}${button('types:none', '清空', 'text')}${button('types:invert', '反选', 'text')}</div></fieldset>
+  <div class="utilities">${button('types:all', '全选', 'text')}${button('types:none', '清空', 'text')}${button('types:invert', '反选', 'text')}</div></fieldset>`}
   <fieldset class="card"><legend>训练模式</legend><div class="choices mode-choices">${Object.entries(modeChoices).map(([id, [label, description]]) =>
     `<button class="choice" data-action="mode:${id}" aria-pressed="${settings.mode === id}"><strong>${label}</strong><small>${description}</small></button>`).join('')}</div></fieldset>
   <fieldset class="card"><legend>训练时长</legend><div class="choices duration-choices">${durationOptions.map(id =>
     `<button class="choice" data-action="duration:${id}" aria-pressed="${settings.duration === id}">${durations[id]}</button>`).join('')}</div></fieldset>
-  ${dock(`<small aria-live="polite">${selected ? `已选 ${selected} 种题型 · ${modes[settings.mode][0]} · ${durations[settings.duration]}` : '请选择至少一种题型'}</small>
-  ${button('start', '开始训练 <span aria-hidden="true">→</span>', 'primary', selected ? '' : 'disabled')}`)}`;
+  ${dock(`<small aria-live="polite">${written ? `文字练习 · ${modeChoices[settings.mode][0]} · ${durations[settings.duration]}` : selected ? `已选 ${selected} 种题型 · ${modes[settings.mode][0]} · ${durations[settings.duration]}` : '请选择至少一种题型'}</small>
+  ${button('start', '开始训练 <span aria-hidden="true">→</span>', 'primary', written || selected ? '' : 'disabled')}`)}`;
 }
 
 function preferencesPage() {
@@ -85,21 +100,35 @@ function preferencesPage() {
 function progress() {
   return `${intro('训练记录', '查看此浏览器中保存的训练报告。')}
   ${history.length ? `<div class="card history">${history.map((report, index) => {
-    const { total, accuracy } = summarize(report.attempts);
+    const { accuracy } = summarize(report.attempts);
     const date = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' }).format(report.date);
     const module = reportModule(report);
-    return `<button data-action="report:${index}">${icon(module, moduleInfo[module][3])}<span><strong>${report.module ? titleFor(module) : '口算训练'}</strong><small>${date} · ${total} 题</small></span><b>${accuracy === null ? '—' : accuracy + '%'} ›</b></button>`;
+    return `<button data-action="report:${index}">${icon(module, moduleInfo[module][3])}<span><strong>${report.module ? titleFor(module) : '口算训练'}${report.format === 'written' ? ' · 文字练习' : ''}</strong><small>${date} · ${report.attempts.length} 题</small></span><b>${report.format === 'written' ? '回顾' : accuracy === null ? '—' : accuracy + '%'} ›</b></button>`;
   }).join('')}</div>` : `<div class="card empty"><h2>还没有训练记录</h2><p>结束一轮训练后，可在这里回看表现。</p>${button('module:memory', '设置口算训练')}</div>`}`;
 }
+function writtenReport(attempts) {
+  return `<section class="card"><h2>文字作答回顾</h2>
+  ${attempts.length ? attempts.map(answer => `<details class="written-review">
+    <summary>${escapeHtml(answer.title)} · ${escapeHtml(answer.domain)}</summary>
+    <p>${escapeHtml(answer.expression)}</p>
+    <h3>你的回答</h3><p class="preserve-lines">${escapeHtml(answer.input)}</p>
+    <h3>参考思路</h3><p>${escapeHtml(answer.reference)}</p>
+    <h3>自评要点</h3><ul>${answer.checklist.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>
+    </details>`).join('') : '<p>本次训练没有已提交的文字答案。</p>'}</section>`;
+}
+
 function report() {
   const { attempts, elapsed, reason } = latest;
   const module = reportModule(latest);
+  const written = latest.format === 'written';
   const { total, correct, accuracy } = summarize(attempts);
-  const average = total ? (attempts.reduce((sum, answer) => sum + answer.seconds, 0) / total).toFixed(1) : '—';
-  const misses = attempts.filter(answer => !answer.correct);
-  return `<section class="intro"><div class="report-mark" aria-hidden="true">✓</div><h1>训练报告</h1><p>${latest.module ? titleFor(module) : '口算训练'} · ${reason === 'time' ? '计时结束' : '已结束训练'} · ${clock(elapsed)}</p></section>
+  const average = attempts.length ? (attempts.reduce((sum, answer) => sum + answer.seconds, 0) / attempts.length).toFixed(1) : '—';
+  const misses = attempts.filter(answer => answer.correct === false);
+  return `<section class="intro"><div class="report-mark" aria-hidden="true">✓</div><h1>训练报告</h1><p>${latest.module ? titleFor(module) : '口算训练'}${written ? ' · 文字练习' : ''} · ${reason === 'time' ? '计时结束' : '已结束训练'} · ${clock(elapsed)}</p></section>
   <section class="save-state" role="status">${notice}</section>
-  <div class="stats"><div><small>答对 / 已答</small><strong>${correct} / ${total}</strong></div><div><small>正确率</small><strong>${accuracy === null ? '—' : accuracy + '%'}</strong></div><div><small>平均答题用时</small><strong>${average}<em>${total ? ' 秒' : ''}</em></strong></div></div>
+  ${written ? `<div class="stats"><div><small>已提交</small><strong>${attempts.length}<em> 题</em></strong></div>
+    <div><small>平均作答用时</small><strong>${average}<em>${attempts.length ? ' 秒' : ''}</em></strong></div></div>
+    ${writtenReport(attempts)}` : `<div class="stats"><div><small>答对 / 已答</small><strong>${correct} / ${total}</strong></div><div><small>正确率</small><strong>${accuracy === null ? '—' : accuracy + '%'}</strong></div><div><small>平均答题用时</small><strong>${average}<em>${total ? ' 秒' : ''}</em></strong></div></div>
   ${total ? `<section class="card"><h2>题型表现</h2><div class="breakdown">${Object.entries(questionTypes).map(([type, [label]]) => {
     const row = summarize(attempts.filter(answer => answer.type === type));
     return row.total ? `<div><span>${label}</span><progress max="${row.total}" value="${row.correct}" aria-label="${label}正确题数"></progress><b>${row.correct} / ${row.total}</b></div>` : '';
@@ -108,8 +137,8 @@ function report() {
     `<li><div><strong>${escapeHtml(answer.expression)}</strong>
       ${answer.explanation ? `<small>${escapeHtml(answer.explanation)}</small>` : ''}
       <small>正确答案 ${escapeHtml(answerLabel(answer, answer.value))}${answer.unit ? ' ' + escapeHtml(answer.unit) : ''} · 你的答案 ${escapeHtml(answerLabel(answer, answer.input))}</small></div></li>`).join('')}</ul>` :
-    `<p>${total ? '本次训练没有错题。' : '本次训练没有已提交的答案。'}</p>`}</section>
-  ${dock(button('go:home', '返回首页', 'secondary') + button('module:' + module, '再练一轮'), true)}`;
+    `<p>${total ? '本次训练没有错题。' : '本次训练没有已提交的答案。'}</p>`}</section>`}
+  ${dock(button('go:home', '返回首页', 'secondary') + button((written ? 'written:' : 'module:') + module, '再练一轮'), true)}`;
 }
 
 const choiceLetters = ['A', 'B', 'C', 'D'];
@@ -117,22 +146,24 @@ const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '−', '0', '⌫'];
 
 function exercise() {
   const choice = session.question.rule === 'choice.1';
+  const written = session.format === 'written';
   const title = titleFor(session.module);
-  return `<main class="workout" aria-label="${title}">
+  return `<main class="workout${written ? ' written-workout' : ''}" aria-label="${title}">
 
     <header class="workout-head">
       <button class="exit" data-action="exit" aria-label="退出训练">×</button>
       <div><div class="workout-label"><strong>${title}</strong><span id="counter"></span></div><progress id="timer-progress" aria-label="训练时间"></progress></div>
       <span class="timer" id="timer"></span>
     </header>
-    <section class="question" tabindex="0" aria-label="当前题目"><div><p id="question-instruction"></p><h1 id="expression" aria-live="polite"></h1></div></section>
+    <section class="question" tabindex="0" aria-label="当前题目"><div><p id="question-instruction"></p><h1 id="expression" aria-live="polite"></h1>${written ? '<div id="written-context" class="written-context"></div>' : ''}</div></section>
     <div class="answer" id="answer" aria-label="你的答案"></div>
-    ${choice ? `<div class="keypad choice-pad" role="group" aria-label="答案选项">${choiceLetters.map((letter, index) =>
+    ${written ? `<textarea id="written-answer" class="written-answer" aria-label="输入你的回答" placeholder="输入你的回答…" maxlength="${writtenLimit}"></textarea>`
+      : choice ? `<div class="keypad choice-pad" role="group" aria-label="答案选项">${choiceLetters.map((letter, index) =>
       `<button type="button" data-action="option:${index}" aria-pressed="false"><b>${letter}</b><span></span></button>`).join('')}</div>`
       : `<div class="keypad" role="group" aria-label="数字键盘">${keys.map(key =>
         `<button type="button" data-action="key:${key}" aria-label="${key === '⌫' ? '退格' : key === '−' ? '负号' : key}">${key}</button>`).join('')}</div>`}
     <div class="feedback" id="feedback" role="status" aria-atomic="true"></div>
-    ${button('submit', '确认答案', 'primary workout-action')}
+    ${button('submit', written ? '提交回答' : '确认答案', 'primary workout-action')}
     <dialog aria-labelledby="exit-title"><h2 id="exit-title">结束本次训练？</h2><p>已提交的答案会保存到训练记录。</p>
       <div class="paired">${button('resume', '继续答题', 'secondary')}${button('finish', '结束并保存')}</div>
     </dialog>
@@ -145,6 +176,7 @@ function render() {
   if (screen === 'exercise') {
     app.innerHTML = exercise();
     updateExercise();
+    fitWrittenViewport();
     return;
   }
   app.innerHTML = `<aside class="rail">${brand}${navigation(screen)}</aside>
@@ -183,6 +215,12 @@ function updateExercise() {
   const choice = question.rule === 'choice.1';
   const recallQuestion = question.rule === 'digits.1';
   const index = attempts.length + (evaluated ? 0 : 1);
+  if (question.rule === 'written.1') {
+    document.querySelector('#counter').textContent = '第 ' + index + ' 题';
+    updateWrittenExercise();
+    updateTime();
+    return;
+  }
   document.querySelector('#counter').textContent = '第 ' + index + ' 题';
   const expression = document.querySelector('#expression');
   const prompt = recallQuestion && !previewing ? '请倒序输入数字' : question.expression;
@@ -215,6 +253,28 @@ function updateExercise() {
   updateTime();
 }
 
+function fitWrittenViewport() {
+  const panel = app.querySelector('.written-workout');
+  if (panel && window.visualViewport) panel.style.setProperty('--writing-viewport', window.visualViewport.height + 'px');
+}
+window.visualViewport?.addEventListener('resize', fitWrittenViewport);
+
+function updateWrittenExercise() {
+  const { question, evaluated, input } = session;
+  const answer = document.getElementById('written-answer');
+  if (answer.value !== input) answer.value = input;
+  answer.readOnly = Boolean(evaluated);
+  document.getElementById('question-instruction').textContent = evaluated ? '已记录回答' : '文字练习 · ' + question.domain;
+  document.getElementById('expression').textContent = evaluated ? '参考思路' : question.title;
+  document.getElementById('written-context').innerHTML = evaluated
+    ? `<p>${escapeHtml(question.reference)}</p><h2>自评要点</h2><ul>${question.checklist.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>`
+    : `<p>${escapeHtml(question.expression)}</p>`;
+  document.getElementById('answer').textContent = evaluated ? '你的回答已提交' : '用自己的话作答';
+  const action = app.querySelector('[data-action="submit"]');
+  action.textContent = evaluated ? '下一题' : '提交回答';
+  action.disabled = !evaluated && answerInput(question, input) === null;
+}
+
 function beginQuestion(question, now) {
   Object.assign(session, {
     question, input: '', evaluated: null,
@@ -231,19 +291,19 @@ function tick() {
 }
 
 function start() {
-  if (!settings.types.length) return;
+  if (selectedFormat !== 'written' && !settings.types.length) return;
   refreshHistory();
-  const configuration = { ...structuredClone(settings), module: selectedModule };
+  const configuration = { ...structuredClone(settings), module: selectedModule, format: selectedFormat };
   const question = makeQuestion(configuration, [...history].reverse());
   if (!question) return;
-  if (preferences.sound && globalThis.AudioContext) {
+  if (selectedFormat !== 'written' && preferences.sound && globalThis.AudioContext) {
     try {
       audio ??= new AudioContext();
       audio.resume().catch(() => {});
     } catch { audio = undefined; }
   }
   const now = Date.now();
-  session = { module: selectedModule, settings: configuration, started: now, attempts: [], advanceAfter: 0 };
+  session = { module: selectedModule, format: selectedFormat, settings: configuration, started: now, attempts: [], advanceAfter: 0 };
   beginQuestion(question, now);
   go('exercise');
   app.querySelector('.question').focus();
@@ -295,6 +355,12 @@ function submit() {
     session.attempts.push(result);
     session.advanceAfter = now + 330;
     if (session.evaluated.correct) playCorrect();
+    if (session.format === 'written') {
+      document.getElementById('written-answer').blur();
+      const pane = app.querySelector('.question');
+      pane.scrollTop = 0;
+      pane.focus({ preventScroll: true });
+    }
   }
   updateExercise();
 }
@@ -314,7 +380,7 @@ function finish(reason) {
   clearInterval(ticker);
   const date = Date.now();
   const elapsed = Math.floor((date - session.started) / 1000);
-  latest = { id: crypto.randomUUID(), module: session.module, attempts: session.attempts, date, reason,
+  latest = { id: crypto.randomUUID(), module: session.module, format: session.format, attempts: session.attempts, date, reason,
     elapsed: reason === 'time' ? session.settings.duration : elapsed };
   if (writeReport(latest)) notice = '已保存到此浏览器';
   else {
@@ -344,8 +410,12 @@ app.addEventListener('click', event => {
   switch (action) {
     case 'go': go(value); return;
     case 'module':
+    case 'written':
       selectedModule = value;
-      settings = savedSettings.get(value) ?? readModuleSettings(value);
+      selectedFormat = action === 'written' ? 'written' : 'objective';
+      settings = selectedFormat === 'written'
+        ? savedSettings.get('written:' + value) ?? { mode: 'random', duration: 0 }
+        : savedSettings.get(value) ?? readModuleSettings(value);
       go('settings');
       return;
     case 'ask-clear-history': app.querySelector('dialog').showModal(); return;
@@ -379,8 +449,11 @@ app.addEventListener('click', event => {
     case 'duration': settings = { ...settings, duration: Number(value) }; break;
     default: return;
   }
-  savedSettings.set(selectedModule, settings);
-  savePreference(settingsKey(selectedModule), settings);
+  if (selectedFormat === 'written') savedSettings.set('written:' + selectedModule, settings);
+  else {
+    savedSettings.set(selectedModule, settings);
+    savePreference(settingsKey(selectedModule), settings);
+  }
   const focused = document.activeElement === control;
   render();
   if (focused) app.querySelector(`[data-action="${control.dataset.action}"]`)?.focus({ preventScroll: true });
@@ -392,9 +465,16 @@ app.addEventListener('change', event => {
     document.documentElement.dataset.motion = preferences.motion ? 'on' : 'off';
   }
 });
+app.addEventListener('input', event => {
+  if (event.target.id !== 'written-answer' || !session || session.evaluated) return;
+  session.input = event.target.value;
+  app.querySelector('[data-action="submit"]').disabled = answerInput(session.question, session.input) === null;
+});
 window.addEventListener('keydown', event => {
   if (!session || document.querySelector('dialog').open || event.metaKey || event.ctrlKey || event.altKey) return;
   const key = event.key;
+  if (event.isComposing || event.target.id === 'written-answer') return;
+  if (session.format === 'written' && key !== 'Escape') return;
   if (/^\d$/.test(key) || key === 'Backspace' || key === '-') {
     event.preventDefault();
     enterKey(key === 'Backspace' ? '⌫' : key === '-' ? '−' : key);

@@ -1,0 +1,58 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { scoreAnswer, summarize, writtenLimit } from '../src/scoring.js';
+import { makeQuestion } from '../src/training.js';
+import { writtenBank, writtenVersion } from '../src/written.js';
+
+test('written bank spans four skill modules, six required subjects, and 48 unique cases', () => {
+  const cases = Object.values(writtenBank).flat();
+  assert.equal(cases.length, 48);
+  assert.equal(new Set(cases.map(item => item[0])).size, 48);
+  const domains = new Set(cases.map(item => item[2]));
+  for (const domain of ['商业', '音乐', '科技公司', '医疗', '公共政策', '保险']) {
+    assert.ok(domains.has(domain));
+  }
+  for (const entries of Object.values(writtenBank)) {
+    assert.deepEqual([2, 3].map(difficulty => entries.filter(item => item[1] === difficulty).length), [6, 6]);
+  }
+  for (const [, , domain, title, prompt, reference, checklist] of cases) {
+    assert.ok(domain && title && prompt && reference.length > 10);
+    assert.ok(checklist.length >= 3 && checklist.every(Boolean));
+  }
+});
+
+test('each written tier rotates through all its cases before reusing one', () => {
+  for (const module of Object.keys(writtenBank)) {
+    for (const mode of ['normal', 'intensive']) {
+      const settings = { module, mode, format: 'written' };
+      const session = { module, format: 'written', attempts: [] };
+      const history = [session];
+      const seen = new Set();
+      for (let index = 0; index < 7; index++) {
+        const previous = session.attempts.at(-1)?.expression;
+        const question = makeQuestion(settings, history, previous, () => 0);
+        assert.equal(question.rule, 'written.1');
+        assert.equal(question.contentVersion, writtenVersion);
+        assert.notEqual(question.expression, previous);
+        if (index < 6) assert.ok(!seen.has(question.id));
+        seen.add(question.id);
+        session.attempts.push(scoreAnswer(question, '测试回答', 1));
+      }
+      assert.equal(seen.size, 6);
+    }
+  }
+});
+
+test('written answers preserve original paragraphs and reference without affecting objective accuracy', () => {
+  const question = makeQuestion({ module: 'decision', mode: 'normal', format: 'written' }, [], undefined, () => 0);
+  assert.equal(scoreAnswer(question, ' \n　', 3), null);
+  assert.equal(scoreAnswer(question, '字'.repeat(writtenLimit + 1), 3), null);
+  const saved = scoreAnswer(question, ' 第一点\n第二点 ', 7);
+  assert.equal(saved.input, '第一点\n第二点');
+  assert.equal(saved.seconds, 7);
+  assert.equal(saved.reference, question.reference);
+  assert.equal('correct' in saved, false);
+  assert.deepEqual(summarize([saved]), { total: 0, correct: 0, accuracy: null });
+  assert.deepEqual(summarize([saved, { correct: false }, { correct: true }]),
+    { total: 2, correct: 1, accuracy: 50 });
+});

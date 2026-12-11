@@ -1,4 +1,6 @@
+export const writtenLimit = 2000;
 const rules = {
+  'written.1': (_, text) => text.trim() && text.length <= writtenLimit ? text.trim() : null,
   'integer.1': (question, text) => /^-?\d{1,8}$/.test(text) ? Number(text) : null,
   'digits.1': (question, text) => /^\d+$/.test(text) && text.length === question.value.length ? text : null,
   'choice.1': (question, text) => /^[0-3]$/.test(text) && Number(text) < question.options.length
@@ -12,6 +14,7 @@ export function answerInput(question, text) {
 export function scoreAnswer(question, text, seconds) {
   const input = answerInput(question, text);
   if (input === null) return null;
+  if (question.rule === 'written.1') return { ...question, input, seconds };
   return { ...question, input, correct: input === question.value, seconds };
 }
 
@@ -20,7 +23,8 @@ export function answerLabel(question, value) {
 }
 
 export function summarize(attempts) {
-  const total = attempts.length;
-  const correct = attempts.filter(answer => answer.correct).length;
+  const scored = attempts.filter(answer => answer.rule !== 'written.1');
+  const total = scored.length;
+  const correct = scored.filter(answer => answer.correct).length;
   return { total, correct, accuracy: total ? Math.round(correct * 100 / total) : null };
 }

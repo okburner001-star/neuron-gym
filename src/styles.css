@@ -198,3 +198,25 @@ dialog::backdrop { background: #20203062; }
 .choice-pad b { flex: none; color: var(--accent); }
 .choice-pad span { flex: 1; min-width: 0; max-height: 100%; overflow: auto; overflow-wrap: anywhere; }
 .choice-pad button[aria-pressed=true] { border-color: #75a8ee; background: #eaf2ff; color: #004891; }
+.written-links { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.written-workout {
+  height: var(--writing-viewport, 100svh);
+  grid-template-rows: auto minmax(0, 1fr) 24px minmax(56px, .75fr) 0 var(--action-size);
+}
+.written-workout .question { text-align: left; }
+.written-workout .question > div { margin: 0; padding: 12px; }
+.written-workout .question h1 { font-size: clamp(18px, 5vw, 26px); }
+.written-context { margin-top: 7px; }
+.written-context p, .written-context li { font-size: .9rem; color: var(--ink); }
+.written-context h2 { margin-top: 10px; font-size: .95rem; }
+.written-context ul { padding-left: 1.3em; margin: 4px 0 0; }
+.written-workout .answer { font-size: .78rem; }
+.written-answer {
+  width: 100%; min-height: 0; padding: 10px; resize: none; font: inherit; color: var(--ink);
+  border: 1px solid var(--line); border-radius: 12px; background: white;
+}
+.written-answer:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.written-review { margin-top: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+.written-review summary { font-weight: 650; cursor: pointer; }
+.written-review h3 { font-size: .95rem; margin: 12px 0 0; }
+.preserve-lines { white-space: pre-wrap; overflow-wrap: anywhere; }
