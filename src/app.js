@@ -2,7 +2,7 @@ import { defaults, durationOptions, durations, modes, modules, operations } from
 import { clock, makeQuestion, summarize } from './training.js';
 
 import { brand, button, dock, icon, intro, navigation } from './components.js';
-import { readHistory, readLocalData, writePreference, writeReport } from './storage.js';
+import { clearHistory, isHistoryKey, readHistory, readLocalData, writePreference, writeReport } from './storage.js';
 
 const app = document.querySelector('#app');
 let { settings, preferences, history } = readLocalData();
@@ -57,10 +57,17 @@ function trainingSettings() {
 }
 
 function preferencesPage() {
-  return `${intro('偏好设置', '训练设置和反馈偏好保存在当前浏览器。')}
+  return `${intro('偏好设置', '训练记录、口算设置和反馈偏好仅保存在这台设备的当前浏览器中。')}
     <div class="card preference-list">
     <label>答对音效<input type="checkbox" data-pref="sound" ${preferences.sound ? 'checked' : ''}></label>
-    <label>答题动效<input type="checkbox" data-pref="motion" ${preferences.motion ? 'checked' : ''}></label></div>`;
+    <label>答题动效<input type="checkbox" data-pref="motion" ${preferences.motion ? 'checked' : ''}></label></div>
+    <section class="card exercise-card"><div><h2>训练记录</h2><p id="history-status" role="status">可清除此浏览器中的训练历史。</p></div>
+      ${button('ask-clear-history', '清除训练记录', 'danger')}</section>
+    <dialog aria-labelledby="clear-history-title">
+      <h2 id="clear-history-title">清除训练记录？</h2>
+      <p>此操作会永久删除这个浏览器中的训练报告并重置首页进度，口算设置和反馈偏好会保留。</p>
+      <div class="paired">${button('cancel-clear-history', '取消', 'secondary', 'autofocus')}${button('clear-history', '确认清除', 'danger')}</div>
+    </dialog>`;
 }
 function progress() {
   return `${intro('训练记录', '查看此浏览器中保存的口算训练。')}
@@ -266,7 +273,7 @@ function finish(reason) {
   heading.focus({ preventScroll: true });
 }
 window.addEventListener('storage', event => {
-  if (event.key === null || event.key.startsWith('neuron-gym:report:') || event.key === 'neuron-gym:history') {
+  if (event.key === null || isHistoryKey(event.key)) {
     refreshHistory();
     if (screen === 'home' || screen === 'progress') render();
   }
@@ -278,6 +285,21 @@ app.addEventListener('click', event => {
   const [action, value] = control.dataset.action.split(':');
   switch (action) {
     case 'go': go(value); return;
+    case 'ask-clear-history': app.querySelector('dialog').showModal(); return;
+    case 'cancel-clear-history': app.querySelector('dialog').close(); return;
+    case 'clear-history': {
+      const cleared = clearHistory();
+      if (cleared) {
+        unsavedReports.length = 0;
+        latest = undefined;
+      }
+      refreshHistory();
+      app.querySelector('dialog').close();
+      document.getElementById('history-status').textContent = cleared
+        ? '已清除训练记录。'
+        : '浏览器无法完成清除，请重试。';
+      return;
+    }
     case 'start': start(); return;
     case 'exit': app.querySelector('dialog').showModal(); return;
     case 'resume': app.querySelector('dialog').close(); return;

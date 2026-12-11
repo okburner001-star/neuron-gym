@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readLocalData, writePreference, writeReport } from '../src/storage.js';
+import { clearHistory, readLocalData, writePreference, writeReport } from '../src/storage.js';
 
 function browserStorage() {
   const values = new Map();
@@ -9,6 +9,7 @@ function browserStorage() {
     key: index => [...values.keys()][index] ?? null,
     getItem: key => values.get(key) ?? null,
     setItem: (key, value) => values.set(key, value),
+    removeItem: key => values.delete(key),
   };
 }
 
@@ -39,6 +40,15 @@ test('existing browser history remains readable alongside new independent report
   assert.equal(readLocalData().preferences.sound, false);
   globalThis.localStorage = firstBrowser;
   assert.deepEqual(readLocalData().history, [latest, newer, previous]);
+  firstBrowser.setItem('another-app:history', 'keep');
+  assert.equal(clearHistory(), true);
+  assert.deepEqual(readLocalData().history, []);
+  assert.equal(firstBrowser.getItem('neuron-gym:history'), null);
+  assert.equal(firstBrowser.getItem('neuron-gym:report:report-a'), null);
+  assert.equal(firstBrowser.getItem('neuron-gym:report:report-b'), null);
+  assert.deepEqual(readLocalData().settings.types, ['divide']);
+  assert.deepEqual(readLocalData().preferences, { sound: true, motion: false });
+  assert.equal(firstBrowser.getItem('another-app:history'), 'keep');
 });
 
 test('blocked storage allows reading defaults and reports failed writes', t => {
@@ -53,6 +63,7 @@ test('blocked storage allows reading defaults and reports failed writes', t => {
   });
   assert.deepEqual(readLocalData().history, []);
   assert.equal(readLocalData().preferences.motion, true);
+  assert.equal(clearHistory(), false);
   assert.equal(writeReport({ id: 'test' }), false);
   assert.equal(writePreference('preferences', { sound: true, motion: true }), false);
 });

@@ -183,3 +183,4 @@ dialog::backdrop { background: #20203062; }
 
 .save-state:empty { display: none; }
 .save-state { color: var(--muted); font-size: .9rem; margin-bottom: 12px; }
+.danger { background: #fce6e6; border-color: #efc0c0; color: #a42621; }

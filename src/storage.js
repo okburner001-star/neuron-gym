@@ -2,6 +2,11 @@ import { defaults } from './content.js';
 
 const prefix = 'neuron-gym:';
 const reportPrefix = prefix + 'report:';
+const legacyHistory = prefix + 'history';
+
+export function isHistoryKey(key) {
+  return key === legacyHistory || Boolean(key?.startsWith(reportPrefix));
+}
 
 function read(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
@@ -9,7 +14,7 @@ function read(key, fallback) {
 }
 
 export function readHistory() {
-  const legacy = read(prefix + 'history', []);
+  const legacy = read(legacyHistory, []);
   const reports = Array.isArray(legacy) ? legacy.slice() : [];
   try {
     for (let index = 0; index < localStorage.length; index++) {
@@ -42,4 +47,16 @@ export function writePreference(key, value) {
 
 export function writeReport(report) {
   return write(reportPrefix + report.id, report);
+}
+
+export function clearHistory() {
+  try {
+    const keys = [];
+    for (let index = 0; index < localStorage.length; index++) {
+      const key = localStorage.key(index);
+      if (isHistoryKey(key)) keys.push(key);
+    }
+    for (const key of keys) localStorage.removeItem(key);
+    return true;
+  } catch { return false; }
 }
