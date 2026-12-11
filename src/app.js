@@ -2,17 +2,12 @@ import { defaults, durationOptions, durations, modes, modules, operations } from
 import { clock, makeQuestion, summarize } from './training.js';
 
 import { brand, button, dock, icon, intro, navigation } from './components.js';
-import { accountData, api, authChangeKey, guestData, notifyAuthChange, writeGuest } from './storage.js';
+import { readHistory, readLocalData, writePreference, writeReport } from './storage.js';
 
 const app = document.querySelector('#app');
-let { account, settings, preferences, history } = guestData();
-let authMode = 'login';
-let authBusy = false;
-let authReady = false;
-let pendingReport;
-const pendingProfile = new Map();
-const profileErrors = new Set();
-let profileQueue = Promise.resolve();
+let { settings, preferences, history } = readLocalData();
+const unsavedReports = [];
+const unsavedPreferences = new Set();
 let latest;
 let session;
 let ticker;
@@ -48,7 +43,6 @@ function free() {
 }
 function trainingSettings() {
   const selected = settings.types.length;
-  const blocked = Boolean(pendingReport);
   return `<section class="intro"><button class="back" data-action="go:free">‹ 自由训练</button><h1>口算训练设置</h1><p>选择想练习的题型、模式和时长。</p></section>
   <fieldset class="card"><legend>题型 <small>已选 ${selected} / 4</small></legend><div class="choices operation-choices">
   ${Object.entries(operations).map(([id, [label, sign]]) =>
@@ -58,19 +52,18 @@ function trainingSettings() {
     `<button class="choice" data-action="mode:${id}" aria-pressed="${settings.mode === id}"><strong>${label}</strong><small>${description}</small></button>`).join('')}</div></fieldset>
   <fieldset class="card"><legend>训练时长</legend><div class="choices duration-choices">${durationOptions.map(id =>
     `<button class="choice" data-action="duration:${id}" aria-pressed="${settings.duration === id}">${durations[id]}</button>`).join('')}</div></fieldset>
-  ${dock(`<small aria-live="polite">${blocked ? '请先保存上一轮训练报告' : selected ? `已选 ${selected} 种题型 · ${modes[settings.mode][0]} · ${durations[settings.duration]}` : '请选择至少一种题型'}</small>
-  ${button('start', '开始训练 <span aria-hidden="true">→</span>', 'primary', selected && !blocked ? '' : 'disabled')}`)}`;
+  ${dock(`<small aria-live="polite">${selected ? `已选 ${selected} 种题型 · ${modes[settings.mode][0]} · ${durations[settings.duration]}` : '请选择至少一种题型'}</small>
+  ${button('start', '开始训练 <span aria-hidden="true">→</span>', 'primary', selected ? '' : 'disabled')}`)}`;
 }
 
 function preferencesPage() {
-  return `${intro('偏好设置', account ? '这些偏好保存在你的账户。' : '访客偏好保存在当前浏览器。')}
-    <section class="card exercise-card"><div><h2>账户</h2><p>${account ? '已登录 · ' + account.username : '当前以访客身份训练'}</p></div>
-    ${button('go:account', account ? '管理账户' : '登录或注册')}</section><div class="card preference-list">
+  return `${intro('偏好设置', '训练设置和反馈偏好保存在当前浏览器。')}
+    <div class="card preference-list">
     <label>答对音效<input type="checkbox" data-pref="sound" ${preferences.sound ? 'checked' : ''}></label>
     <label>答题动效<input type="checkbox" data-pref="motion" ${preferences.motion ? 'checked' : ''}></label></div>`;
 }
 function progress() {
-  return `${intro('训练记录', account ? '查看你的账户中保存的口算训练。' : '查看此浏览器中保存的访客训练。')}
+  return `${intro('训练记录', '查看此浏览器中保存的口算训练。')}
   ${history.length ? `<div class="card history">${history.map((report, index) => {
     const { total, accuracy } = summarize(report.attempts);
     const date = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' }).format(report.date);
@@ -83,7 +76,7 @@ function report() {
   const average = total ? (attempts.reduce((sum, answer) => sum + answer.seconds, 0) / total).toFixed(1) : '—';
   const misses = attempts.filter(answer => !answer.correct);
   return `<section class="intro"><div class="report-mark" aria-hidden="true">✓</div><h1>训练报告</h1><p>${reason === 'time' ? '计时结束' : '已结束训练'} · ${clock(elapsed)}</p></section>
-  <section class="save-state" id="report-status" role="status">${reportStatus()}</section>
+  <section class="save-state" role="status">${notice}</section>
   <div class="stats"><div><small>答对 / 已答</small><strong>${correct} / ${total}</strong></div><div><small>正确率</small><strong>${accuracy === null ? '—' : accuracy + '%'}</strong></div><div><small>平均答题用时</small><strong>${average}<em>${total ? ' 秒' : ''}</em></strong></div></div>
   ${total ? `<section class="card"><h2>题型表现</h2><div class="breakdown">${Object.entries(operations).map(([type, [label]]) => {
     const row = summarize(attempts.filter(answer => answer.type === type));
@@ -115,26 +108,7 @@ function exercise() {
     </dialog>
   </main>`;
 }
-function accountPage() {
-  if (account) {
-    return `${intro('账户', '已登录 · ' + account.username)}
-      <section class="card"><p>退出后，将回到此浏览器的访客空间。</p>
-      <p class="form-message" role="status"></p>${button('logout', '退出登录', 'secondary')}</section>`;
-  }
-  const register = authMode === 'register';
-  const label = register ? '创建账户' : '登录';
-  return `${intro(label, '登录后，新训练记录与偏好会保存到你的账户。访客记录仍保留在本浏览器。')}
-    <form class="card auth-form">
-      <label>用户名<input name="username" autocomplete="username" required pattern="[a-zA-Z0-9_]{3,30}" maxlength="30"></label>
-      <label>密码<input type="password" name="password" autocomplete="${register ? 'new-password' : 'current-password'}" required maxlength="128"></label>
-      <small>用户名可用英文字母、数字和下划线。密码须为 10–128 字节。</small>
-      <p class="form-message" role="status"></p>
-      <button class="button primary" type="submit" ${authReady ? '' : 'disabled'}>${label}</button>
-      ${button('auth-toggle', register ? '已有账户？登录' : '没有账户？注册', 'text')}
-    </form>`;
-}
-
-const screens = { home, free, settings: trainingSettings, preferences: preferencesPage, progress, report, account: accountPage };
+const screens = { home, free, settings: trainingSettings, preferences: preferencesPage, progress, report };
 function render() {
   document.documentElement.dataset.motion = preferences.motion ? 'on' : 'off';
   app.dataset.screen = screen;
@@ -145,7 +119,7 @@ function render() {
   }
   app.innerHTML = `<aside class="rail">${brand}${navigation(screen)}</aside>
     <header class="mobile-header">${brand}</header><main class="page">${screens[screen]()}
-    <div id="profile-status" class="save-state" role="status">${profileStatus()}</div></main>`;
+    <div id="profile-status" class="save-state" role="status">${unsavedPreferences.size ? '部分偏好仅在当前页面生效。' : ''}</div></main>`;
 }
 function go(destination) {
   notice = '';
@@ -199,7 +173,8 @@ function updateExercise() {
 }
 
 function start() {
-  if (!settings.types.length || pendingReport) return;
+  if (!settings.types.length) return;
+  refreshHistory();
   if (preferences.sound && globalThis.AudioContext) {
     try {
       audio ??= new AudioContext();
@@ -258,64 +233,17 @@ function submit() {
   }
   updateExercise();
 }
-function reportStatus() {
-  if (pendingReport?.value === latest) {
-    return pendingReport.saving ? '正在保存到你的账户…' :
-      '当前报告尚未保存。' + button('retry-report', '重试保存', 'text');
-  }
-  return notice;
+function savePreference(key, value) {
+  if (writePreference(key, value)) unsavedPreferences.delete(key);
+  else unsavedPreferences.add(key);
+  document.getElementById('profile-status').textContent =
+    unsavedPreferences.size ? '部分偏好仅在当前页面生效。' : '';
 }
-function profileStatus() {
-  const profile = profileErrors.size ? '部分偏好尚未保存。' + button('retry-profile', '重试保存偏好', 'text') : '';
-  const report = pendingReport && screen !== 'report'
-    ? pendingReport.saving ? '正在保存上一轮报告…' : '上一轮报告尚未保存。' + button('retry-report', '重试保存报告', 'text')
-    : '';
-  return profile + report;
+
+function refreshHistory() {
+  history = [...unsavedReports, ...readHistory()].sort((a, b) => b.date - a.date);
 }
-function setStatus(id, content) {
-  const slot = document.getElementById(id);
-  if (slot) slot.innerHTML = content;
-}
-function saveProfile(key, value) {
-  if (!account) {
-    writeGuest(key, value);
-    return;
-  }
-  const owner = account;
-  pendingProfile.set(key, value);
-  profileQueue = profileQueue.then(async () => {
-    if (account !== owner || pendingProfile.get(key) !== value) return;
-    try {
-      await api(key, { method: 'PUT', body: value, account: owner });
-      if (account !== owner || pendingProfile.get(key) !== value) return;
-      pendingProfile.delete(key);
-      profileErrors.delete(key);
-    } catch {
-      if (account === owner && pendingProfile.get(key) === value) profileErrors.add(key);
-    }
-    setStatus('profile-status', profileStatus());
-  });
-}
-async function saveReport() {
-  const item = pendingReport;
-  if (!item || item.saving || account !== item.owner) return;
-  item.saving = true;
-  setStatus('report-status', reportStatus());
-  setStatus('profile-status', profileStatus());
-  try {
-    const saved = await api('reports', { method: 'POST', body: item.value, account: item.owner });
-    if (account !== item.owner || pendingReport !== item) return;
-    history = [saved, ...history.filter(record => record.id !== saved.id)];
-    if (latest === item.value) latest = saved;
-    pendingReport = undefined;
-    notice = '已保存到账户';
-    if (['home', 'progress', 'settings'].includes(screen)) render();
-  } catch {
-    item.saving = false;
-  }
-  setStatus('report-status', reportStatus());
-  setStatus('profile-status', profileStatus());
-}
+
 function finish(reason) {
   if (!session) return;
   clearInterval(ticker);
@@ -323,13 +251,12 @@ function finish(reason) {
   const elapsed = Math.floor((date - session.started) / 1000);
   latest = { id: crypto.randomUUID(), attempts: session.attempts, date, reason,
     elapsed: reason === 'time' ? session.settings.duration : elapsed };
-  if (account) {
-    pendingReport = { value: latest, owner: account, saving: false };
-    notice = '';
-  } else {
-    history = [latest, ...history];
-    notice = writeGuest('history', history) ? '' : '记录仅保存在当前页面';
+  if (writeReport(latest)) notice = '已保存到此浏览器';
+  else {
+    notice = '浏览器无法写入存储，记录仅保存在当前页面。';
+    unsavedReports.push(latest);
   }
+  refreshHistory();
   session = undefined;
   screen = 'report';
   render();
@@ -337,66 +264,12 @@ function finish(reason) {
   const heading = app.querySelector('h1');
   heading.tabIndex = -1;
   heading.focus({ preventScroll: true });
-  if (account) void saveReport();
 }
-function applyIdentity(result) {
-  ({ account, settings, preferences, history } = result.account ? accountData(result) : guestData());
-  pendingReport = undefined;
-  latest = undefined;
-  pendingProfile.clear();
-  profileErrors.clear();
-}
-function showAuthError(error) {
-  const message = app.querySelector('.form-message');
-  if (message) message.textContent = error.status ? error.message : '暂时无法访问服务，请重试。';
-}
-async function logout(control) {
-  if (authBusy) return;
-  if (pendingReport) {
-    showAuthError({ status: 409, message: '请先保存上一轮训练报告，再退出登录。' });
-    return;
-  }
-  authBusy = true;
-  control.disabled = true;
-  try {
-    await profileQueue;
-    await api('logout', { method: 'POST', account });
-    applyIdentity({ account: null });
-    authMode = 'login';
-    notifyAuthChange();
-    go('home');
-  } catch (error) {
-    showAuthError(error);
-  } finally {
-    authBusy = false;
-    control.disabled = false;
-  }
-}
-
-app.addEventListener('submit', async event => {
-  if (!event.target.matches('.auth-form')) return;
-  event.preventDefault();
-  if (authBusy || !authReady) return;
-  authBusy = true;
-  const form = event.target;
-  const control = form.querySelector('[type=submit]');
-  control.disabled = true;
-  try {
-    const body = Object.fromEntries(new FormData(form));
-    const result = await api(authMode, { method: 'POST', body });
-    applyIdentity(result);
-    form.reset();
-    notifyAuthChange();
-    go('home');
-  } catch (error) {
-    showAuthError(error);
-  } finally {
-    authBusy = false;
-    control.disabled = false;
-  }
-});
 window.addEventListener('storage', event => {
-  if (event.key === authChangeKey) location.reload();
+  if (event.key === null || event.key.startsWith('neuron-gym:report:') || event.key === 'neuron-gym:history') {
+    refreshHistory();
+    if (screen === 'home' || screen === 'progress') render();
+  }
 });
 
 app.addEventListener('click', event => {
@@ -404,20 +277,7 @@ app.addEventListener('click', event => {
   if (!control || control.disabled) return;
   const [action, value] = control.dataset.action.split(':');
   switch (action) {
-    case 'go':
-      if (!authBusy) go(value);
-      return;
-    case 'auth-toggle':
-      if (!authBusy) {
-        authMode = authMode === 'login' ? 'register' : 'login';
-        go('account');
-      }
-      return;
-    case 'logout': void logout(control); return;
-    case 'retry-report': void saveReport(); return;
-    case 'retry-profile':
-      for (const key of profileErrors) saveProfile(key, pendingProfile.get(key));
-      return;
+    case 'go': go(value); return;
     case 'start': start(); return;
     case 'exit': app.querySelector('dialog').showModal(); return;
     case 'resume': app.querySelector('dialog').close(); return;
@@ -433,7 +293,7 @@ app.addEventListener('click', event => {
     case 'duration': settings = { ...settings, duration: Number(value) }; break;
     default: return;
   }
-  saveProfile('settings', settings);
+  savePreference('settings', settings);
   const focused = document.activeElement === control;
   render();
   if (focused) app.querySelector(`[data-action="${control.dataset.action}"]`)?.focus({ preventScroll: true });
@@ -441,7 +301,7 @@ app.addEventListener('click', event => {
 app.addEventListener('change', event => {
   if (event.target.dataset.pref) {
     preferences = { ...preferences, [event.target.dataset.pref]: event.target.checked };
-    saveProfile('preferences', preferences);
+    savePreference('preferences', preferences);
     document.documentElement.dataset.motion = preferences.motion ? 'on' : 'off';
   }
 });
@@ -460,11 +320,4 @@ window.addEventListener('keydown', event => {
     app.querySelector('dialog').showModal();
   }
 });
-app.innerHTML = '<main class="page"><p role="status">正在加载 Neuron Gym…</p></main>';
-try {
-  applyIdentity(await api('session'));
-  authReady = true;
-  render();
-} catch {
-  app.innerHTML = '<main class="page"><h1>暂时无法加载</h1><p>请确认本地服务正在运行，再刷新页面。</p></main>';
-}
+render();

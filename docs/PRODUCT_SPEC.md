@@ -23,7 +23,6 @@
 - React
 - TypeScript
 - Tailwind CSS
-- Supabase（数据库与用户认证）
 - Motion（交互动效）
 - Web Audio API（音效）
 - Vercel（后续部署）
@@ -266,7 +265,7 @@ Minimal / Clean / Tactile / Playful / Focused
 
 ### Phase 1 — Foundation
 
-基础架构、数据库、用户系统及公共组件。
+公共组件、本地存储及静态部署准备。用户打开网页即可训练，无需注册或登录。训练报告、口算设置和偏好默认保存在当前浏览器。
 
 ### Phase 2 — Exercise Engine
 

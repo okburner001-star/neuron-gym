@@ -14,7 +14,7 @@ export const brand =
 const tabs = [
   ['home', '首页'], ['free', '自由训练'], ['progress', '训练记录'], ['preferences', '偏好设置'],
 ];
-const activeTab = { settings: 'free', report: 'progress', account: 'preferences' };
+const activeTab = { settings: 'free', report: 'progress' };
 export function navigation(screen) {
   return `<nav aria-label="主导航">${tabs.map(([id, label]) => {
     const active = id === (activeTab[screen] ?? screen);

@@ -1,13 +1,11 @@
 {
   "name": "neuron-gym",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "node server.mjs",
-    "test": "node --test"
-  },
-  "dependencies": {
-    "better-sqlite3": "11.10.0"
+    "test": "node --test",
+    "build": "node build.mjs"
   }
 }
