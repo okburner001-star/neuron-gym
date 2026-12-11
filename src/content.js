@@ -14,10 +14,18 @@ export const operations = {
   divide: ['除法', '÷'],
 };
 
+export const applications = {
+  equation: ['求未知数', 'x'],
+  angle: ['角度', '∠'],
+  area: ['面积', 'cm²'],
+  physics: ['物理', 'v'],
+};
+export const questionTypes = { ...operations, ...applications };
+
 export const modes = {
-  normal: ['正常', '按近期表现匹配难度'],
-  intensive: ['加强', '提高难度，优先练习易错题型'],
-  random: ['随机', '随机组合题型与难度'],
+  normal: ['正常', '初中 · 两位数、多步运算'],
+  intensive: ['加强', '高中 · 三位数、方程与应用'],
+  random: ['随机', '混合初中与高中难度'],
 };
 
 export const durations = {
@@ -27,4 +35,4 @@ export const durations = {
   0: '不限时',
 };
 export const durationOptions = [60, 180, 300, 0];
-export const defaults = { types: Object.keys(operations), mode: 'normal', duration: 180 };
+export const defaults = { types: Object.keys(questionTypes), mode: 'normal', duration: 180 };

@@ -6,6 +6,7 @@ const pages = new Map([
   ['/src/app.js', ['src/app.js', 'text/javascript']],
   ['/src/storage.js', ['src/storage.js', 'text/javascript']],
   ['/src/components.js', ['src/components.js', 'text/javascript']],
+  ['/src/questions.js', ['src/questions.js', 'text/javascript']],
   ['/src/training.js', ['src/training.js', 'text/javascript']],
   ['/src/content.js', ['src/content.js', 'text/javascript']],
   ['/src/styles.css', ['src/styles.css', 'text/css']],

@@ -1,4 +1,4 @@
-import { defaults, durationOptions, durations, modes, modules, operations } from './content.js';
+import { applications, durationOptions, durations, modes, modules, operations, questionTypes } from './content.js';
 import { clock, makeQuestion, summarize } from './training.js';
 
 import { brand, button, dock, icon, intro, navigation } from './components.js';
@@ -39,15 +39,17 @@ function home() {
 function free() {
   return `${intro('自由训练', '选择想练习的认知模块，按自己的节奏开始。')}
   <div class="heading-row"><h2>训练模块</h2></div>${moduleGrid()}
-  <section class="card exercise-card">${icon('memory', 'blue')}<div><h2>基础口算</h2><p>练习加减乘除，支持计时和不限时。</p></div>${button('go:settings', '选择口算')}</section>`;
+  <section class="card exercise-card">${icon('memory', 'blue')}<div><h2>口算训练</h2><p>多步运算、方程和应用题，支持计时和不限时。</p></div>${button('go:settings', '选择口算')}</section>`;
 }
 function trainingSettings() {
   const selected = settings.types.length;
+  const choices = catalog => Object.entries(catalog).map(([id, [label, sign]]) =>
+    `<button class="choice" data-action="type:${id}" aria-pressed="${settings.types.includes(id)}"><b aria-hidden="true">${sign}</b>${label}</button>`).join('');
   return `<section class="intro"><button class="back" data-action="go:free">‹ 自由训练</button><h1>口算训练设置</h1><p>选择想练习的题型、模式和时长。</p></section>
-  <fieldset class="card"><legend>题型 <small>已选 ${selected} / 4</small></legend><div class="choices operation-choices">
-  ${Object.entries(operations).map(([id, [label, sign]]) =>
-    `<button class="choice" data-action="type:${id}" aria-pressed="${settings.types.includes(id)}"><b aria-hidden="true">${sign}</b>${label}</button>`).join('')}
-  </div><div class="utilities">${button('types:all', '全选', 'text')}${button('types:none', '清空', 'text')}${button('types:invert', '反选', 'text')}</div></fieldset>
+  <fieldset class="card"><legend>题型 <small>已选 ${selected} / ${Object.keys(questionTypes).length}</small></legend>
+  <p class="choice-label">多步运算</p><div class="choices operation-choices">${choices(operations)}</div>
+  <p class="choice-label">方程与应用</p><div class="choices operation-choices">${choices(applications)}</div>
+  <div class="utilities">${button('types:all', '全选', 'text')}${button('types:none', '清空', 'text')}${button('types:invert', '反选', 'text')}</div></fieldset>
   <fieldset class="card"><legend>训练模式</legend><div class="choices mode-choices">${Object.entries(modes).map(([id, [label, description]]) =>
     `<button class="choice" data-action="mode:${id}" aria-pressed="${settings.mode === id}"><strong>${label}</strong><small>${description}</small></button>`).join('')}</div></fieldset>
   <fieldset class="card"><legend>训练时长</legend><div class="choices duration-choices">${durationOptions.map(id =>
@@ -85,12 +87,14 @@ function report() {
   return `<section class="intro"><div class="report-mark" aria-hidden="true">✓</div><h1>训练报告</h1><p>${reason === 'time' ? '计时结束' : '已结束训练'} · ${clock(elapsed)}</p></section>
   <section class="save-state" role="status">${notice}</section>
   <div class="stats"><div><small>答对 / 已答</small><strong>${correct} / ${total}</strong></div><div><small>正确率</small><strong>${accuracy === null ? '—' : accuracy + '%'}</strong></div><div><small>平均答题用时</small><strong>${average}<em>${total ? ' 秒' : ''}</em></strong></div></div>
-  ${total ? `<section class="card"><h2>题型表现</h2><div class="breakdown">${Object.entries(operations).map(([type, [label]]) => {
+  ${total ? `<section class="card"><h2>题型表现</h2><div class="breakdown">${Object.entries(questionTypes).map(([type, [label]]) => {
     const row = summarize(attempts.filter(answer => answer.type === type));
     return row.total ? `<div><span>${label}</span><progress max="${row.total}" value="${row.correct}" aria-label="${label}正确题数"></progress><b>${row.correct} / ${row.total}</b></div>` : '';
   }).join('')}</div></section>` : ''}
   <section class="card"><h2>错题回顾</h2>${misses.length ? `<ul class="review">${misses.map(answer =>
-    `<li><strong>${answer.expression} = ${answer.value}</strong><small>你的答案 ${answer.input}</small></li>`).join('')}</ul>` :
+    `<li><div><strong>${answer.expression}</strong>
+      ${answer.explanation ? `<small>${answer.explanation}</small>` : ''}
+      <small>正确答案 ${answer.value}${answer.unit ? ' ' + answer.unit : ''} · 你的答案 ${answer.input}</small></div></li>`).join('')}</ul>` :
     `<p>${total ? '本次训练没有错题。' : '本次训练没有已提交的答案。'}</p>`}</section>
   ${dock(button('go:home', '返回首页', 'secondary') + button('go:settings', '再练一轮'), true)}`;
 }
@@ -104,7 +108,7 @@ function exercise() {
       <div><div class="workout-label"><strong>口算训练</strong><span id="counter"></span></div><progress id="timer-progress" aria-label="训练时间"></progress></div>
       <span class="timer" id="timer"></span>
     </header>
-    <section class="question" tabindex="0" aria-label="当前题目"><div><p>计算下面的结果</p><h1 id="expression"></h1></div></section>
+    <section class="question" tabindex="0" aria-label="当前题目"><div><p id="question-instruction"></p><h1 id="expression"></h1></div></section>
     <div class="answer" id="answer" aria-label="你的答案"></div>
     <div class="keypad" role="group" aria-label="数字键盘">${keys.map(key =>
       `<button type="button" data-action="key:${key}" aria-label="${key === '⌫' ? '退格' : key === '−' ? '负号' : key}">${key}</button>`).join('')}</div>
@@ -159,13 +163,17 @@ function updateExercise() {
   const { question, input, attempts, evaluated } = session;
   const index = attempts.length + (evaluated ? 0 : 1);
   document.querySelector('#counter').textContent = '第 ' + index + ' 题';
-  document.querySelector('#expression').textContent = question.expression;
+  const expression = document.querySelector('#expression');
+  expression.textContent = question.expression;
+  expression.classList.toggle('word-problem', Boolean(question.unit));
+  document.querySelector('#question-instruction').textContent =
+    question.instruction ?? (question.unit ? '输入数值（单位 ' + question.unit + '）' : '计算下面的结果');
   const field = document.querySelector('#answer');
   field.textContent = input || '输入答案';
   field.classList.toggle('placeholder', !input);
   const feedback = document.querySelector('#feedback');
   const message = evaluated
-    ? evaluated.correct ? '✓ 回答正确' : `正确答案是 ${question.value}`
+    ? evaluated.correct ? '✓ 回答正确' : `正确答案是 ${question.value}${question.unit ? ' ' + question.unit : ''}`
     : '';
   if (feedback.textContent !== message) feedback.textContent = message;
   feedback.className = 'feedback' + (evaluated ? evaluated.correct ? ' success' : ' error' : '');
@@ -213,7 +221,7 @@ function enterKey(key) {
   if (key === '⌫') session.input = session.input.slice(0, -1);
   else if (key === '−') {
     session.input = session.input.startsWith('-') ? session.input.slice(1) : '-' + session.input;
-  } else if (session.input.replace('-', '').length < 6) session.input += key;
+  } else if (session.input.replace('-', '').length < 8) session.input += key;
   updateExercise();
 }
 function submit() {
@@ -309,7 +317,7 @@ app.addEventListener('click', event => {
     case 'report': latest = history[Number(value)]; go('report'); return;
     case 'type': settings = { ...settings, types: settings.types.includes(value)
       ? settings.types.filter(type => type !== value) : [...settings.types, value] }; break;
-    case 'types': settings = { ...settings, types: Object.keys(operations).filter(type =>
+    case 'types': settings = { ...settings, types: Object.keys(questionTypes).filter(type =>
       value === 'all' || (value === 'invert' && !settings.types.includes(type))) }; break;
     case 'mode': settings = { ...settings, mode: value }; break;
     case 'duration': settings = { ...settings, duration: Number(value) }; break;
