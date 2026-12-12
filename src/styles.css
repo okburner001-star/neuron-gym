@@ -17,7 +17,7 @@ body { margin: 0; min-width: 280px; }
 button, input { font: inherit; }
 button { color: inherit; cursor: pointer; touch-action: manipulation; }
 button:disabled, button[aria-disabled=true] { cursor: default; }
-button:focus-visible, input:focus-visible, [tabindex="0"]:focus-visible { outline: 3px solid #007aff; outline-offset: 3px; }
+summary:focus-visible, select:focus-visible, button:focus-visible, input:focus-visible, [tabindex="0"]:focus-visible { outline: 3px solid #007aff; outline-offset: 3px; }
 h1, h2, p { margin: 0; }
 h1 { font-size: clamp(32px, 5vw, 46px); line-height: 1.15; letter-spacing: -.045em; }
 h2 { font-size: 19px; line-height: 1.35; letter-spacing: -.02em; }
@@ -119,7 +119,7 @@ progress::-webkit-progress-value { background: #006bd6; border-radius: 99px; }
 .review li { display: flex; justify-content: space-between; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); }
 .workout {
   --key-size: clamp(27px, 6.4svh, 52px);
-  --action-size: clamp(35px, 7svh, 54px);
+  --action-size: clamp(44px, 7svh, 54px);
   --answer-size: clamp(32px, 7svh, 54px);
   --feedback-size: clamp(26px, 5.2svh, 42px);
   --workout-gap: clamp(4px, 1.4svh, 11px);
@@ -130,7 +130,7 @@ progress::-webkit-progress-value { background: #006bd6; border-radius: 99px; }
   padding: max(8px, env(safe-area-inset-top, 0px)) 15px max(10px, env(safe-area-inset-bottom, 0px));
 }
 .workout-head { display: grid; grid-template-columns: 44px 1fr 57px; gap: 10px; align-items: center; }
-.exit { align-self: start; border: 1px solid var(--line); border-radius: 12px; width: 44px; height: 42px; background: white; font-size: 26px; line-height: 1; }
+.exit { align-self: start; border: 1px solid var(--line); border-radius: 12px; width: 44px; height: 44px; background: white; font-size: 26px; line-height: 1; }
 .workout-label { display: flex; justify-content: space-between; gap: 5px; font-size: .8rem; }
 #counter, .timer { font-variant-numeric: tabular-nums; white-space: nowrap; }
 #counter { color: var(--muted); }
@@ -287,3 +287,8 @@ dialog::backdrop { background: #20203062; }
 .specialty-note { grid-column: 1 / -1; color: var(--muted); font-size: .88rem; line-height: 1.55; }
 .case-prompt { white-space: pre-line; }
 @media (min-width: 760px) { .specialty-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+@media (max-width: 899px) {
+  .written-workout { position: fixed; top: var(--writing-top, 0px); inset-inline: 0; }
+  .written-answer { font-size: max(16px, 1rem); }
+}

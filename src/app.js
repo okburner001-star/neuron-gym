@@ -514,9 +514,14 @@ function updateExercise() {
 
 function fitWrittenViewport() {
   const panel = app.querySelector('.written-workout');
-  if (panel && window.visualViewport) panel.style.setProperty('--writing-viewport', window.visualViewport.height + 'px');
+  const viewport = window.visualViewport;
+  if (!panel || !viewport) return;
+  if (viewport.scale !== 1) return;
+  panel.style.setProperty('--writing-viewport', viewport.height + 'px');
+  panel.style.setProperty('--writing-top', viewport.offsetTop + 'px');
 }
 window.visualViewport?.addEventListener('resize', fitWrittenViewport);
+window.visualViewport?.addEventListener('scroll', fitWrittenViewport);
 
 function updateWrittenExercise() {
   const { question, evaluated, input } = session;
@@ -548,6 +553,7 @@ function beginQuestion(question, now) {
   });
 }
 
+let displayedSecond;
 function tick() {
   if (!session || session.activeSince === null) return;
   const now = activeTime(session, performance.now());
@@ -555,7 +561,10 @@ function tick() {
     session.previewing = false;
     checkpoint();
     updateExercise();
-  } else updateTime();
+  } else if (Math.floor(now / 1000) !== displayedSecond) {
+    updateTime();
+  }
+  displayedSecond = Math.floor(now / 1000);
   if (session && now - lastCheckpoint >= 5000) checkpoint();
 }
 
@@ -681,9 +690,11 @@ function playCorrect() {
   const gain = audio.createGain();
   oscillator.frequency.setValueAtTime(660, time);
   oscillator.frequency.setValueAtTime(880, time + 0.06);
-  gain.gain.setValueAtTime(0.09, time);
+  gain.gain.setValueAtTime(0.001, time);
+  gain.gain.exponentialRampToValueAtTime(0.09, time + 0.008);
   gain.gain.exponentialRampToValueAtTime(0.001, time + 0.18);
   oscillator.connect(gain).connect(audio.destination);
+  oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); };
   oscillator.start(time);
   oscillator.stop(time + 0.19);
 }
