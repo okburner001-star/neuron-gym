@@ -1,6 +1,7 @@
 const providers = {
   cloudflare: async (env, messages) => {
-    const result = await env.AI.run(env.AI_MODEL, { messages, max_completion_tokens: 500, reasoning_effort: 'low', store: false });
+    const result = await env.AI.run(env.AI_MODEL, { messages, max_completion_tokens: 900, reasoning_effort: 'low',
+      chat_template_kwargs: { enable_thinking: false }, store: false });
     return result?.choices?.[0]?.message?.content ?? result?.response;
   },
   compatible: async (env, messages, signal) => {
