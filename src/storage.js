@@ -85,10 +85,15 @@ export function readHomeProjects() {
 
 export function readPracticeOptions(key, defaults = { mode: 'random', duration: 0 }) {
   const saved = read(prefix + key, defaults);
+  const validMode = Object.hasOwn(modes, saved.mode) || (key === 'daily-options' && saved.mode === 'adaptive');
   return {
-    mode: Object.hasOwn(modes, saved.mode) ? saved.mode : defaults.mode,
+    mode: validMode ? saved.mode : defaults.mode,
     duration: durationOptions.includes(saved.duration) ? saved.duration : defaults.duration,
   };
+}
+
+export function baselineSkipped() {
+  return read(prefix + 'baseline-skipped', false) === true;
 }
 
 export function readLocalData() {

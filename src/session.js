@@ -1,29 +1,19 @@
 import { modules } from './content.js';
+import { abilityProfile } from './profile.js';
 
 export const dailyLengths = [6, 12, 18];
 
 // Reports arrive newest first. Only the last ten scored answers per module
 // influence the extra slots. Every plan begins with all six modules.
-export function dailyPlan(length, reports, day = new Date()) {
+export function dailyRecommendation(length, reports, mode, day = new Date()) {
   if (!dailyLengths.includes(length)) throw new RangeError('Unsupported daily length');
   const ids = modules.map(([, , id]) => id);
   const localDay = Date.UTC(day.getFullYear(), day.getMonth(), day.getDate()) / 86400000;
   const offset = localDay % ids.length;
   const rotation = [...ids.slice(offset), ...ids.slice(0, offset)];
-  const results = new Map(ids.map(id => [id, []]));
-  for (const report of reports) {
-    for (let i = report.attempts.length - 1; i >= 0; i--) {
-      const answer = report.attempts[i];
-      const recent = results.get(answer.module ?? report.module ?? 'memory');
-      if (recent && recent.length < 10 && typeof answer.correct === 'boolean') recent.push(answer.correct);
-    }
-    if ([...results.values()].every(group => group.length === 10)) break;
-  }
-  const errorRate = id => {
-    const group = results.get(id);
-    return group.filter(correct => !correct).length / (group.length || 1);
-  };
-  const priorities = rotation.filter(id => errorRate(id) > 0).sort((a, b) => errorRate(b) - errorRate(a)).slice(0, 2);
+  const { dimensions } = abilityProfile(reports, day);
+  const accuracy = id => dimensions[id].correct / dimensions[id].total;
+  const priorities = rotation.filter(id => dimensions[id].priority).sort((a, b) => accuracy(a) - accuracy(b)).slice(0, 2);
   const plan = [...rotation];
   const others = rotation.filter(id => !priorities.includes(id));
   for (let round = 0; plan.length < length; round++) {
@@ -32,7 +22,20 @@ export function dailyPlan(length, reports, day = new Date()) {
     const split = Math.ceil(rest.length / 2);
     plan.push(...priorities, ...rest.slice(0, split), ...priorities, ...rest.slice(split));
   }
-  return plan;
+  const previous = reports.find(report => report.daily?.length === length &&
+    report.attempts.length > 0 && report.settings?.recommendation?.version === 'daily.2')?.settings.recommendation;
+  const rows = ids.map(id => {
+    const prior = previous?.rows.find(row => row.id === id);
+    const { total, correct, fromBaseline, ready, mode: recommended, priority } = dimensions[id];
+    return { id, previous: prior ? { count: prior.count, mode: prior.mode } : null,
+      count: plan.filter(slot => slot === id).length, total, correct, fromBaseline, ready,
+      priority, targeted: priorities.includes(id), mode: mode === 'adaptive' ? recommended : mode };
+  });
+  return { version: 'daily.2', plan, rows, mode };
+}
+
+export function dailyPlan(length, reports, day = new Date()) {
+  return dailyRecommendation(length, reports, 'adaptive', day).plan;
 }
 
 // All question and feedback timestamps use this active-time coordinate,

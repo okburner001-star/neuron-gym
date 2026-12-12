@@ -1,12 +1,13 @@
 import { applications, choiceModes, durationOptions, durations, modes, moduleInfo, modules, moduleTypes, operations, questionTypes, recall, settingsKey, trainingPrinciples } from './content.js';
-import { assessmentLength, assessmentQuestionSettings, assessmentResults, assessmentVersion } from './assessment.js';
+import { assessmentLength, assessmentSize, baselineLength, baselineVersion, assessmentQuestionSettings, assessmentResults, assessmentVersion } from './assessment.js';
 import { writtenBank, writtenContext, writtenModuleAt, writtenProjects, writtenReference } from './written.js';
 import { clock, homeProjects, homeQuestionSettings, makeQuestion } from './training.js';
 import { answerInput, answerLabel, moduleScores, scoreAnswer, selfAssessmentScore, summarize, writtenLimit } from './scoring.js';
 
-import { activeTime, dailyLengths, dailyPlan, snapshot } from './session.js';
+import { abilityProfile, completedBaseline } from './profile.js';
+import { activeTime, dailyLengths, dailyRecommendation, snapshot } from './session.js';
 import { brand, button, dock, icon, intro, navigation } from './components.js';
-import { clearHistory, isDraftKey, readDraft, readDrafts, removeDraft, writeDraft, readPracticeOptions, isHistoryKey, readHistory, readLocalData, readModuleSettings, readHomeProjects, writePreference, writeReport } from './storage.js';
+import { baselineSkipped, clearHistory, isDraftKey, readDraft, readDrafts, removeDraft, writeDraft, readPracticeOptions, isHistoryKey, readHistory, readLocalData, readModuleSettings, readHomeProjects, writePreference, writeReport } from './storage.js';
 
 const app = document.querySelector('#app');
 let { settings, preferences, history } = readLocalData();
@@ -14,8 +15,11 @@ let selectedModule = 'memory';
 let selectedFormat = 'objective';
 let homeSelection = readHomeProjects();
 let homeOptions = readPracticeOptions('home-options');
-let dailyOptions = readPracticeOptions('daily-options', { mode: 'normal', duration: 0 });
+let dailyOptions = readPracticeOptions('daily-options', { mode: 'adaptive', duration: 0 });
 let dailyLength = 6;
+let displayedDaily;
+let skipBaseline = baselineSkipped();
+const assessmentTitle = version => version === baselineVersion ? '基准测试' : '综合测验';
 const memoryDrafts = new Map();
 let unlock;
 let opening = false;
@@ -26,7 +30,7 @@ const escapeHtml = value => String(value).replace(/[&<>]/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[char]);
 const titleFor = module => module === 'memory' ? '口算与记忆' : moduleInfo[module][0];
 const reportModule = report => Object.hasOwn(moduleInfo, report.module) ? report.module : 'memory';
-const reportTitle = report => report.assessment ? '综合测验' : report.daily ? '日常综合训练' : report.format === 'mixed' ? '综合训练' : report.projects?.length > 1 ? '综合文字训练'
+const reportTitle = report => report.assessment ? assessmentTitle(report.assessment) : report.daily ? '日常综合训练' : report.format === 'mixed' ? '综合训练' : report.projects?.length > 1 ? '综合文字训练'
   : report.module ? titleFor(reportModule(report)) + (report.format === 'written' ? ' · 文字练习' : '')
   : '口算训练';
 const unsavedPreferences = new Set();
@@ -84,8 +88,9 @@ function homeModulePicker() {
 function practiceOptions(scope, options) {
   const choices = (group, entries, current) => entries.map(([id, label]) =>
     `<button class="choice" data-action="${scope}-${group}:${id}" aria-pressed="${id === current}">${label}</button>`).join('');
-  return `<fieldset class="card"><legend>训练模式</legend><div class="choices mode-choices">
-    ${choices('mode', Object.entries(modes).map(([id, [label]]) => [id, label]), options.mode)}</div></fieldset>
+  return `<fieldset class="card"><legend>训练模式</legend><div class="choices ${scope === 'daily' ? 'duration-choices' : 'mode-choices'}">
+    ${choices('mode', [...(scope === 'daily' ? [['adaptive', '自适应']] : []),
+      ...Object.entries(modes).map(([id, [label]]) => [id, label])], options.mode)}</div></fieldset>
     <fieldset class="card"><legend>训练时长</legend><div class="choices duration-choices">
     ${choices('duration', durationOptions.map(id => [id, durations[id]]), options.duration)}</div></fieldset>`;
 }
@@ -103,11 +108,39 @@ function unfinishedTraining() {
     ${rows.length > 1 ? `<details><summary>其他未完成训练（${rows.length - 1}）</summary>${rows.slice(1).map(row).join('')}</details>` : ''}</section>`;
 }
 
+function difficultyReason(row) {
+  if (!row.ready) return '先练正常题。本模块有 4 道近期客观作答或完成一次基准测试后，再按正确率选难度。';
+  return row.mode === 'intensive' ? '近期正确率达到 80%，安排加强题。' : '近期正确率低于 80%，安排正常题巩固。';
+}
+
+function recommendationCard(rec) {
+  const size = rec.plan.length;
+  const targeted = size > 6 && rec.rows.some(row => row.targeted);
+  return `<section class="card plan-card"><h2>本轮训练分配</h2>
+    <p>每项最多参考最近 10 道客观题，文字自评另计。先给每个模块 1 题。加练时，最近至少答了 2 题且正确率低于 70% 的模块中，正确率最低的两项优先；并列按当天轮换顺序安排。</p>
+    ${rec.rows.map(row => {
+      const weight = size === 6 ? '本轮共 6 题，每个模块各练 1 题。'
+        : !targeted ? '本轮按六个模块均分题量。'
+        : row.targeted ? '近期正确率进入优先加练范围，每组 6 道追加题分到 2 题。'
+        : row.priority ? '本轮已有两项优先加练，本项参与余下题目的轮换。' : '先保留覆盖题，再轮换分配余下题目。';
+      const evidence = row.total ? `最近 ${row.total} 道客观题答对 ${row.correct} 道（${Math.round(100 * row.correct / row.total)}%）${row.fromBaseline ? `，含基准题 ${row.fromBaseline} 道` : ''}。` : '暂无客观作答。';
+      const difficulty = rec.mode === 'adaptive' ? difficultyReason(row)
+        : row.mode === 'random' ? '已手选随机，出题时在正常和加强之间抽取。' : `按你选择的${modes[row.mode][0]}难度出题。`;
+      return `<details class="plan-row"><summary><strong>${moduleInfo[row.id][0]}</strong>
+        <span>${row.count} 题 · ${Math.round(row.count / size * 1000) / 10}% · ${modes[row.mode][0]}</span></summary>
+        ${row.previous ? `<p>上次同题量计划为 ${row.previous.count} 题、${modes[row.previous.mode][0]}难度。</p>` : ''}
+        <p>${evidence}${weight}</p><p>${difficulty}</p></details>`;
+    }).join('')}
+    <small>展开模块可查看依据。计划在本轮开始时固定，下一轮会使用新记录。</small></section>`;
+}
+
 function dailyIntro() {
+  displayedDaily = dailyRecommendation(dailyLength, history, dailyOptions.mode);
   return `${intro('日常综合训练', '先各练一次六个模块，再按近期客观题的错题比例安排加练。')}
     <fieldset class="card"><legend>本轮题量</legend><div class="choices mode-choices">
       ${dailyLengths.map(n => `<button class="choice" data-action="daily-length:${n}" aria-pressed="${n === dailyLength}">${n} 题</button>`).join('')}</div></fieldset>
     ${practiceOptions('daily', dailyOptions)}
+    ${recommendationCard(displayedDaily)}
     ${dock(`<small>完成 ${dailyLength} 题或时间用尽时生成报告。</small>${button('start-daily', '开始日常训练')}`)}`;
 }
 
@@ -128,6 +161,9 @@ function home() {
   <section class="card exercise-card"><div><h2>综合测验</h2>
     <p>覆盖六个能力模块和四个文字专项，按表现调整难度。</p></div>
     ${button('go:assessment', '综合测验')}</section>
+  ${!skipBaseline && !history.some(completedBaseline) ? `<section class="card exercise-card"><div><h2>可选基准测试</h2>
+    <p>用 12 道客观题记录六项能力的训练起点。</p></div>
+    ${button('go:baseline', '了解基准测试', 'secondary')}${button('skip-baseline', '暂时跳过', 'text')}</section>` : ''}
   <div class="stats home-stats"><div><small>训练次数</small><strong>${count}<em> 次</em></strong></div><div><small>累计答题</small><strong>${answers.length}<em> 题</em></strong></div><div><small>客观题正确率</small><strong>${overall.accuracy === null ? '—' : overall.accuracy + '%'}</strong></div></div>
   ${homeModulePicker()}`;
 }
@@ -137,6 +173,14 @@ function assessmentIntro() {
       <p>六个模块各做两道客观题，再做四道文字题。不限时，系统会记录用时。</p>
       <p>先做一轮正常难度的客观题，第二轮按同模块的答题结果调整。文字题完成后可以在报告里对照答案自评。</p>
       ${button('start-assessment', '开始测验')}</section>`;
+}
+
+function baselineIntro() {
+  return `${intro('基准测试', '六个模块各做两道正常难度的客观题，记录这一次的训练起点。')}
+    <section class="card assessment-intro"><h2>${baselineLength} 题 · 不限时</h2>
+      <p>每次测同样的题型，可以暂停后继续。完成全部题目后，个人能力档案会采用这次基准，日常训练也会参考这次表现。</p>
+      <p>你也可以直接训练，以后的客观作答同样会用于安排题量和难度。</p>
+      ${button('start-baseline', '开始基准测试')} ${button('skip-baseline', '暂时跳过', 'text')}</section>`;
 }
 
 function free() {
@@ -217,13 +261,14 @@ function trainingHistory() {
     </details>`;
 }
 
-function assessmentHistory() {
-  const entries = history.flatMap((report, index) => report.assessment
+function assessmentHistory(version = assessmentVersion) {
+  const name = assessmentTitle(version);
+  const entries = history.flatMap((report, index) => report.assessment === version
     ? historyEntry(report, index, `${reportDate.format(report.date)} · 用时 ${clock(report.elapsed)} · ${report.reason === 'complete' ? '已完成' : '未完成'}`)
     : []);
   return `<details class="card history history-fold assessment-history">
-    <summary>综合测验 <small>${entries.length} 次</small></summary>
-    ${entries.join('') || '<p>还没有综合测验记录。</p>'}
+    <summary>${name} <small>${entries.length} 次</small></summary>
+    ${entries.join('') || `<p>还没有${name}记录。</p>`}
     </details>`;
 }
 
@@ -238,13 +283,22 @@ const assessmentNames = {
 
 function progress() {
   const scores = moduleScores(history);
+  const { baseline, dimensions } = abilityProfile(history);
+  const baselineScores = baseline ? assessmentResults(baseline.attempts).dimensions : [];
   return `${intro('个人中心', '查看各项训练表现与历史。')}
   <section class="training-section" aria-labelledby="personal-scores">
-    <h2 id="personal-scores">综合能力评估</h2>
-    <p>根据本地训练记录估算，满分 10。客观判分和已保存的文字自评按题等权平均。这些分数用于回顾训练表现。</p>
+    <h2 id="personal-scores">个人能力档案</h2>
+    <section class="card exercise-card"><div><h3>${baseline ? '最近完成的基准测试' : '尚未建立测试基准'}</h3>
+      <p>${baseline ? reportDate.format(baseline.date) + ' · 12 题' : '可直接开始日常训练，也可以先测一次作为起点。'}</p></div>
+      ${baseline ? button('report:' + history.indexOf(baseline), '查看基准报告', 'secondary') : ''}
+      ${button('go:baseline', baseline ? '重新测验' : '基准测试', 'secondary')}</section>
+    <h3>综合能力评估</h3>
+    <p>累计评分满分 10。客观判分和已保存的文字自评按题等权平均。展开各模块可查看近期最多 10 道客观题和训练建议。</p>
     <div class="card assessment">${modules.map(([, , module]) => {
       const item = scores[module];
       const name = assessmentNames[module];
+      const dim = dimensions[module];
+      const base = baselineScores.find(row => row.module === module);
       const sources = [];
       if (item.total) sources.push(`客观题 ${item.objectiveScore}/10（${item.total} 题）`);
       if (item.selfCount) sources.push(`文字自评 ${item.selfScore}/10（${item.selfCount} 题）`);
@@ -256,11 +310,20 @@ function progress() {
         ${item.score === null ? '<div class="assessment-track" aria-hidden="true"></div>' :
           `<progress class="assessment-track ${band}" aria-label="${name}" aria-valuetext="${item.score} 分，满分 10 分" max="10" value="${item.score}"></progress>`}
         <small>${sources.join(' · ') || '暂无训练评分'}</small>
+        <details class="topic-scores profile-evidence"><summary>近期表现与训练依据</summary>
+          <p>最近基准 ${base ? `${base.score}/10（答对 ${base.correct}/2）` : '待测'} · 累计练习 ${dim.sessions} 次 · 近 7 天练习 ${dim.weekDays} 天</p>
+          <p>${dim.total ? `最近 ${dim.total} 道客观题答对 ${dim.correct} 道（${Math.round(100 * dim.correct / dim.total)}%），正常 ${dim.normal} 道，加强 ${dim.intensive} 道。` : '暂无近期客观作答。'}
+          ${dim.averageSeconds === null ? '' : `平均作答 ${dim.averageSeconds.toFixed(1)} 秒。`}</p>
+          ${dim.missedTypes.length ? `<p>近期错题 · ${dim.missedTypes.map(({ type, count }) => moduleTypes[module][type][0] + ' ' + count + ' 题').join('、')}</p>` : ''}
+          <p>${difficultyReason(dim)}</p>
+          ${dim.lastDate ? `<small>最近练习 ${reportDate.format(dim.lastDate)}</small>` : ''}
+        </details>
         ${item.topics.length ? `<details class="topic-scores"><summary>题型评分</summary><ul>${item.topics.map(([type, result]) =>
           `<li><span>${moduleTypes[module][type][0]}</span><span>${result.correct} / ${result.total} 题 · <b>${Math.round(100 * result.correct / result.total) / 10}/10</b></span></li>`).join('')}</ul></details>` : ''}
       </section>`;
     }).join('')}</div>
   </section>
+  ${assessmentHistory(baselineVersion)}
   ${assessmentHistory()}
   ${trainingHistory()}`;
 }
@@ -298,12 +361,13 @@ function writtenReport(attempts, module, indices = attempts.map((_, index) => in
     </details>`).join('') : '<p>本次训练没有已提交的文字答案。</p>'}</section>`;
 }
 
-function assessmentReview(attempts) {
+function assessmentReview(attempts, version) {
   const result = assessmentResults(attempts);
   const { strength, practice } = result;
+  const baseline = version === baselineVersion;
   return `<section class="card assessment"><div class="heading-row"><h2>综合评估</h2>
     <strong class="module-score">${result.score ?? '—'}${result.score === null ? '' : '<small>/10</small>'}</strong></div>
-    <p>${attempts.length} / ${assessmentLength} 题已提交 · 总分按本次客观题正确率计算，文字题另可自评。</p>
+    <p>${attempts.length} / ${assessmentSize(version)} 题已提交 · ${baseline ? '基准分按本次客观题正确率计算。' : '总分按本次客观题正确率计算，文字题另可自评。'}</p>
     ${result.dimensions.map(item => `<div class="assessment-row">
       <div class="assessment-label"><h3>${assessmentNames[item.module]}</h3>
       <strong class="module-score">${item.score === null ? '—' : `${item.score}<small>/10</small>`}</strong></div>
@@ -316,7 +380,8 @@ function assessmentReview(attempts) {
     ${strength ? `<p><strong>本次答对较多</strong>　${strength.name}答对 ${strength.correct} / ${strength.total} 道客观题${strength.advancedCorrect ? '，其中包括加强题' : ''}。</p>` : ''}
     ${practice ? `<p><strong>下一次练习</strong>　可以先复盘${practice.name}中的「${practice.missedTopic}」，看清题目条件和错题解析，再做一道同类题。</p>` : ''}
     ${!strength && !practice ? '<p>提交客观题后，这里会显示基于结果的练习点评。</p>' : ''}
-    ${!result.completed ? '<p>本次未完成，以上只汇总已提交的题目。</p>' : ''}
+    ${baseline ? (completedBaseline(latest) ? '<p>已完成基准测试，此次结果可在能力档案中查看。</p>' : '<p>本次只记录已答题目。完成全部 12 题后才会更新基准。</p>')
+      : !result.completed ? '<p>本次未完成，以上只汇总已提交的题目。</p>' : ''}
     <p>评估反映本次少量题目的作答表现，适合用于选择下一轮练习。</p>
   </section>`;
 }
@@ -330,13 +395,14 @@ function report() {
   const written = latest.format === 'written' || (mixed && total === 0 && writtenAttempts.length > 0);
   const average = attempts.length ? (attempts.reduce((sum, answer) => sum + answer.seconds, 0) / attempts.length).toFixed(1) : '—';
   const misses = attempts.filter(answer => answer.correct === false);
-  return `<section class="intro"><div class="report-mark" aria-hidden="true">✓</div><h1>${latest.assessment ? '综合测验报告' : '训练报告'}</h1><p>${latest.assessment
+  return `<section class="intro"><div class="report-mark" aria-hidden="true">✓</div><h1>${latest.assessment ? assessmentTitle(latest.assessment) + '报告' : '训练报告'}</h1><p>${latest.assessment
     ? `${reportDate.format(latest.date)} · 用时 ${clock(elapsed)} · ${reason === 'complete' ? '已完成' : '未完成'}`
     : `${reportTitle(latest)} · ${reason === 'time' ? '计时结束' : reason === 'complete' ? '已完成' : '已结束训练'} · ${clock(elapsed)}`}</p></section>
 
   <section class="save-state" role="status">${notice}</section>
-  ${latest.assessment ? assessmentReview(attempts) : ''}
+  ${latest.assessment ? assessmentReview(attempts, latest.assessment) : ''}
   ${latest.daily ? `<section class="card"><h2>本轮进度</h2><p>已答 ${attempts.length} / ${latest.daily.length} 题 · 已练 ${new Set(attempts.map(a => a.module)).size} / 6 个模块</p></section>` : ''}
+  ${latest.settings?.recommendation ? recommendationCard(latest.settings.recommendation) : ''}
   ${mixed && !written && writtenAttempts.length && !latest.assessment ? `<p class="save-state">已提交 ${total} 道客观题、${writtenAttempts.length} 道文字题。下方正确率只统计客观题。</p>` : ''}
   ${written ? `<div class="stats"><div><small>已提交</small><strong>${attempts.length}<em> 题</em></strong></div>
     <div><small>平均作答用时</small><strong>${average}<em>${attempts.length ? ' 秒' : ''}</em></strong></div></div>
@@ -352,7 +418,7 @@ function report() {
     `<p>${total ? '本次训练没有错题。' : '本次训练没有已提交的答案。'}</p>`}</section>`}
   ${mixed && !written && writtenAttempts.length ? writtenReport(writtenAttempts, module,
     writtenAttempts.map(answer => attempts.indexOf(answer))) : ''}
-  ${dock(button('go:home', '返回首页', 'secondary') + button(latest.assessment ? 'go:assessment' : latest.daily ? 'go:daily' : mixed ? 'repeat-home' : latest.projects?.length > 1 ? 'repeat-written' : (written ? 'written:' : 'module:') + module, '再练一轮'), true)}`;
+  ${dock((latest.assessment === baselineVersion ? button('go:progress', '查看能力档案', 'secondary') : button('go:home', '返回首页', 'secondary')) + button(latest.assessment === baselineVersion ? 'go:baseline' : latest.assessment ? 'go:assessment' : latest.daily ? 'go:daily' : mixed ? 'repeat-home' : latest.projects?.length > 1 ? 'repeat-written' : (written ? 'written:' : 'module:') + module, '再练一轮'), true)}`;
 }
 
 const choiceLetters = ['A', 'B', 'C', 'D'];
@@ -361,7 +427,7 @@ const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '−', '0', '⌫'];
 function exercise() {
   const choice = session.question.rule === 'choice.1';
   const written = session.question.rule === 'written.1';
-  const title = session.daily ? '日常 · ' + titleFor(session.question.module) : session.assessment ? '综合测验 · ' + titleFor(session.question.module) : session.plan ? '综合训练 · ' + titleFor(session.question.module)
+  const title = session.daily ? '日常 · ' + titleFor(session.question.module) : session.assessment ? assessmentTitle(session.assessment) + ' · ' + titleFor(session.question.module) : session.plan ? '综合训练 · ' + titleFor(session.question.module)
     : session.projects?.length > 1 ? '综合文字训练' : titleFor(session.module);
   return `<main class="workout${written ? ' written-workout' : ''}" aria-label="${title}">
 
@@ -385,7 +451,7 @@ function exercise() {
     </dialog>
   </main>`;
 }
-const screens = { home, free, daily: dailyIntro, assessment: assessmentIntro, settings: trainingSettings, preferences: preferencesPage, progress, report };
+const screens = { home, free, daily: dailyIntro, baseline: baselineIntro, assessment: assessmentIntro, settings: trainingSettings, preferences: preferencesPage, progress, report };
 function render() {
   document.documentElement.dataset.motion = preferences.motion ? 'on' : 'off';
   app.dataset.screen = screen;
@@ -421,7 +487,7 @@ function updateTime() {
   const timer = document.querySelector('#timer');
   if (timer.textContent !== time) timer.textContent = time;
   const bar = document.querySelector('#timer-progress');
-  const target = session.assessment ? assessmentLength : session.daily?.length;
+  const target = session.assessment ? assessmentSize(session.assessment) : session.daily?.length;
   bar.hidden = !limit && !target;
   bar.max = target || limit || 1;
   bar.value = target ? session.attempts.length : elapsed;
@@ -433,7 +499,7 @@ function updateExercise() {
   const choice = question.rule === 'choice.1';
   const recallQuestion = question.rule === 'digits.1';
   const index = attempts.length + (evaluated ? 0 : 1);
-  const target = session.assessment ? assessmentLength : session.daily?.length;
+  const target = session.assessment ? assessmentSize(session.assessment) : session.daily?.length;
   document.querySelector('#counter').textContent = '第 ' + index + (target ? ' / ' + target : '') + ' 题';
   if (question.rule === 'written.1') {
     updateWrittenExercise();
@@ -521,8 +587,9 @@ function tick() {
 function makeSessionQuestion(configuration, attempts = [], previous) {
   const { projects, plan, daily, ...options } = configuration;
   if (daily && attempts.length >= daily.length) return null;
-  const settings = configuration.assessment ? assessmentQuestionSettings(attempts)
-    : daily ? homeQuestionSettings([daily[attempts.length]], 0, configuration.mode)
+  const settings = configuration.assessment ? assessmentQuestionSettings(attempts, configuration.assessment)
+    : daily ? homeQuestionSettings([daily[attempts.length]], 0,
+      configuration.recommendation?.rows.find(row => row.id === daily[attempts.length])?.mode ?? configuration.mode)
     : plan ? homeQuestionSettings(plan, attempts.length, configuration.mode) : options;
   if (!settings) return null;
   if (projects?.length) settings.module = writtenModuleAt(projects, attempts.length);
@@ -716,7 +783,7 @@ function finish(reason) {
   if (!session) return;
   const date = Date.now();
   const elapsed = Math.floor(activeTime(session, performance.now()) / 1000);
-  if (session.attempts.length === (session.assessment ? assessmentLength : session.daily?.length)) reason = 'complete';
+  if (session.attempts.length === (session.assessment ? assessmentSize(session.assessment) : session.daily?.length)) reason = 'complete';
   latest = { id: session.id, daily: session.daily, settings: session.settings, module: session.module, format: session.format, assessment: session.assessment, projects: session.projects, plan: session.plan, attempts: session.attempts, date, reason,
     elapsed: reason === 'time' ? session.settings.duration : elapsed };
   if (writeReport(latest)) {
@@ -754,7 +821,7 @@ window.addEventListener('storage', event => {
   if (event.key === null || isHistoryKey(event.key)) {
     refreshHistory();
     const openFolds = [...app.querySelectorAll('.history-fold')].map(fold => fold.open);
-    if (screen === 'home' || screen === 'progress') render();
+    if (screen === 'home' || screen === 'progress' || screen === 'daily') render();
     app.querySelectorAll('.history-fold').forEach((fold, index) => { fold.open = openFolds[index] ?? false; });
   }
 });
@@ -823,9 +890,8 @@ app.addEventListener('click', event => {
       return;
     }
     case 'start-daily': {
-      refreshHistory();
-      const daily = dailyPlan(dailyLength, history);
-      start({ ...dailyOptions, format: 'mixed', module: daily[0], daily });
+      const daily = displayedDaily.plan;
+      start({ ...dailyOptions, recommendation: displayedDaily, format: 'mixed', module: daily[0], daily });
       return;
     }
     case 'restore': openTraining(value, () => memoryDrafts.get(value) ?? readDraft(value)); return;
@@ -848,6 +914,12 @@ app.addEventListener('click', event => {
       heading.focus({ preventScroll: true });
       return;
     }
+    case 'skip-baseline':
+      skipBaseline = true;
+      savePreference('baseline-skipped', true);
+      go('home');
+      return;
+    case 'start-baseline': start({ assessment: baselineVersion, duration: 0, format: 'mixed', module: 'memory' }); return;
     case 'start-assessment': start({ assessment: assessmentVersion, duration: 0, format: 'mixed', module: 'memory' }); return;
     case 'start': start(); return;
     case 'exit': askExit(); return;

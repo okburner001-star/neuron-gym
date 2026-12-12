@@ -3,6 +3,7 @@ import { summarize } from './scoring.js';
 import { writtenProjects } from './written.js';
 
 export const assessmentVersion = 'assessment.1';
+export const baselineVersion = 'baseline.1';
 const objectiveModules = modules.map(([, , module]) => module);
 const plan = [
   ...objectiveModules.map(module => ({ module, format: 'objective', round: 1 })),
@@ -11,7 +12,22 @@ const plan = [
 ];
 export const assessmentLength = plan.length;
 
-export function assessmentQuestionSettings(attempts) {
+const baselineTopics = { memory: ['percent', 'reverse'], precision: ['symbol', 'check'],
+  abstraction: ['pattern', 'gist'], reasoning: ['relation', 'experiment'],
+  decision: ['budget', 'priority'], articulation: ['sequence', 'summary'] };
+export const baselineLength = objectiveModules.length * 2;
+
+export function assessmentSize(version) {
+  return version === baselineVersion ? baselineLength : assessmentLength;
+}
+
+export function assessmentQuestionSettings(attempts, version = assessmentVersion) {
+  if (version === baselineVersion) {
+    if (attempts.length >= baselineLength) return null;
+    const module = objectiveModules[attempts.length % objectiveModules.length];
+    const round = Math.floor(attempts.length / objectiveModules.length);
+    return { module, format: 'objective', mode: 'normal', types: [baselineTopics[module][round]] };
+  }
   const next = plan[attempts.length];
   if (!next) return null;
   const { module, format, round } = next;
