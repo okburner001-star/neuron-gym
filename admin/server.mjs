@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { inspectPublicRelease, publishToCloudflare, publicUrl } from './cloudflare.mjs';
 
 const exec = promisify(execFile);
 const cwd = fileURLToPath(new URL('../', import.meta.url));
@@ -56,6 +57,23 @@ async function importFile({ format, source }) {
 let queue = Promise.resolve();
 async function action({ command, id, ...data }) {
   if (command === 'import') return importFile(data);
+  if (command === 'public-status') {
+    const live = await inspectPublicRelease();
+    return { version: live?.version ?? null, url: publicUrl };
+  }
+  if (command === 'deploy-current') {
+    const current = await state();
+    if (current.active !== id) throw new Error('本机版本已经变化，请刷新页面后重新选择。');
+    return publishToCloudflare(cwd);
+  }
+  if (command === 'publish-public' || command === 'rollback-public') {
+    const operation = command === 'publish-public' ? 'publish' : 'rollback';
+    if (!(/^[a-f0-9]{64}$/.test(id ?? '') || (operation === 'rollback' && id === 'builtin'))) {
+      throw new Error('草稿或版本无效。');
+    }
+    await run(operation, id);
+    return publishToCloudflare(cwd);
+  }
   if (!['review', 'approve', 'publish', 'rollback'].includes(command) ||
     !(/^[a-f0-9]{64}$/.test(id ?? '') || (command === 'rollback' && id === 'builtin'))) {
     throw new Error('未知操作或版本');
@@ -91,7 +109,7 @@ export async function serveAdmin(request, response, path) {
       json(200, await result);
     } else json(403, { error: '请求来源无效' });
   } catch (error) {
-    json(400, { error: error.stderr?.trim() || '操作失败。请检查文件内容、草稿状态或版本。' });
+    json(400, { error: String(error.stderr?.trim() || error.message || '操作失败。').slice(0, 700) });
   }
   return true;
 }

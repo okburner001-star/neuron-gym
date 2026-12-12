@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="/admin/styles.css">
 <main>
   <header><a href="/">Neuron Gym</a><h1>文字题库管理</h1>
-    <p>在本机审核和发布题库版本。公网题库在下次部署时更新。</p></header>
+    <p>审核文字题后，可发布到 Cloudflare 公网，也可恢复已有版本。</p></header>
   <section><h2>导入题目</h2>
     <label for="file">选择 JSON 或 CSV 文件</label>
     <div class="row"><input id="file" type="file" accept=".json,.csv"><button id="import">校验并导入</button></div>
@@ -19,12 +19,17 @@
     <div class="row"><select id="draft"></select><button id="review">预览</button></div>
     <div id="preview"></div>
     <div class="row" id="review-actions" hidden>
-      <button id="approve">审核通过</button><button id="publish">发布到本机题库</button>
+      <button id="approve">审核通过</button><button id="publish">发布到本机题库</button><button id="publish-public">发布到公网</button>
     </div>
   </section>
   <section><h2>版本与回滚</h2><p id="active"></p>
     <label for="version">恢复到版本</label>
-    <div class="row"><select id="version"></select><button id="rollback">回滚本机题库</button></div>
+    <div class="row"><select id="version"></select><button id="rollback">回滚本机题库</button><button id="rollback-public">回滚公网题库</button></div>
+  </section>
+  <section><h2>Cloudflare 公网状态</h2>
+    <p><a href="https://neuron-gym.zz22.workers.dev/" target="_blank" rel="noopener">打开正式站点</a></p>
+    <p id="public-result" role="status">尚未核对公网版本。</p>
+    <div class="row"><button id="public-status">刷新公网状态</button><button id="deploy-current">部署当前本机版本</button></div>
   </section>
 </main>
 <script type="module" src="/admin/app.js"></script>

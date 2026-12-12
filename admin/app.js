@@ -2,7 +2,9 @@ const $ = id => document.getElementById(id);
 let state;
 let reviewed;
 const short = id => id === 'builtin' ? '内置题库' : id.slice(0, 12);
-const controls = ['import', 'review', 'approve', 'publish', 'rollback'];
+const controls = ['import', 'review', 'approve', 'publish', 'rollback', 'publish-public', 'rollback-public', 'public-status', 'deploy-current'];
+let busy = false;
+let liveVersion;
 
 async function api(data) {
   const response = await fetch('/admin/api', data ? {
@@ -13,12 +15,17 @@ async function api(data) {
   return result;
 }
 
-function updateControls(busy = false) {
+function updateControls() {
   for (const id of controls) $(id).disabled = busy;
   $('review').disabled ||= !$('draft').value;
   $('approve').disabled ||= !reviewed || state.drafts.some(draft => draft.id === reviewed && draft.approved);
   $('publish').disabled ||= !reviewed || !state.drafts.some(draft => draft.id === reviewed && draft.approved);
   $('rollback').disabled ||= !state || state.active === $('version').value;
+  $('publish-public').disabled = $('publish').disabled;
+  $('rollback-public').disabled ||= !state || liveVersion === $('version').value;
+  $('deploy-current').disabled ||= !state;
+  $('draft').disabled = busy || !state;
+  $('version').disabled = busy || !state;
 }
 
 async function refresh(preferred = $('draft').value) {
@@ -65,11 +72,13 @@ async function preview(id) {
 
 function bind(id, callback) {
   $(id).addEventListener('click', async () => {
-    updateControls(true);
+    if (busy) return;
+    busy = true;
+    updateControls();
     $('status').textContent = '正在处理…';
     try { await callback(); }
     catch (error) { $('status').textContent = error.message; }
-    finally { updateControls(); }
+    finally { busy = false; updateControls(); }
   });
 }
 
@@ -102,5 +111,38 @@ bind('rollback', async () => {
   $('status').textContent = '已回滚本机题库。' + result.message;
 });
 
-updateControls(true);
-refresh().catch(error => { $('status').textContent = error.message; }).finally(() => updateControls());
+function showPublic(result) {
+  liveVersion = result.version;
+  $('public-result').textContent = result.version
+    ? '当前公网版本 ' + short(result.version) + (result.deployment ? ' · 部署 ' + result.deployment : '')
+    : '公网尚未提供可核对的题库版本。';
+}
+
+async function deploy(command, id, confirmation) {
+  if (!window.confirm(confirmation)) {
+    $('status').textContent = '已取消。';
+    return;
+  }
+  $('status').textContent = '正在构建并部署到 Cloudflare，请保持页面打开。';
+  try {
+    const result = await api({ command, id });
+    showPublic(result);
+    $('status').textContent = '部署成功，已核对公网题库文件。';
+  } finally {
+    resetReview();
+    await refresh();
+  }
+}
+
+bind('publish-public', () => deploy('publish-public', reviewed, '将已审核的草稿发布到 Neuron Gym 正式站点？'));
+bind('rollback-public', () => deploy('rollback-public', $('version').value, '将正式站点题库恢复到所选版本？'));
+bind('deploy-current', () => deploy('deploy-current', state.active, '将当前本机题库部署到正式站点？'));
+bind('public-status', async () => {
+  showPublic(await api({ command: 'public-status' }));
+  $('status').textContent = '公网状态已刷新。';
+});
+
+busy = true;
+updateControls();
+refresh().catch(error => { $('status').textContent = error.message; })
+  .finally(() => { busy = false; updateControls(); });
