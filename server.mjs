@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { serveAdmin } from './admin/server.mjs';
 
 const pages = new Map([
   ['/', ['index.html', 'text/html']],
@@ -28,7 +29,9 @@ createServer(async (request, response) => {
     response.writeHead(421).end();
     return;
   }
-  const page = pages.get(request.url.split('?')[0]);
+  const path = request.url.split('?')[0];
+  if (host === '127.0.0.1' && await serveAdmin(request, response, path)) return;
+  const page = pages.get(path);
   if (!page || !['GET', 'HEAD'].includes(request.method)) {
     response.writeHead(404).end();
     return;

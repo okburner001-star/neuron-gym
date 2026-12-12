@@ -32,7 +32,7 @@ try {
     await writeFile(filename(id, '.json'), JSON.stringify(items, null, 2) + '\n');
     console.log(`已导入 ${items.length} 道草稿题。草稿 ID ${id}`);
   } else if (command === 'review' || command === 'approve' || command === 'publish') {
-    const items = validateQuestions(JSON.parse(await readFile(filename(arg, '.json'), 'utf8')), reserved);
+    const items = validateQuestions(JSON.parse(await readFile(filename(arg, '.json'), 'utf8')), command === 'review' ? builtinIds : reserved);
     if (digest(items) !== arg) throw new Error('草稿内容已变化，请重新导入审核');
     if (command === 'review') console.log(JSON.stringify(items, null, 2));
     else if (command === 'approve') {

@@ -75,3 +75,5 @@ id,module,difficulty,domain,title,context,prompt,reference,checklist
 4. `npm run questions -- list` 查询版本。使用 `npm run questions -- rollback 版本ID` 恢复已存版本，或以 `builtin` 恢复内置题库。正式站点会在下一次部署时应用回滚。
 
 草稿和人工审核标记保存在本机。发布快照纳入 Git。训练报告中的题目、回答和参考答案随原报告保留。
+
+也可以使用 [本机网页后台](http://127.0.0.1:3000/admin)。打开本地开发服务后，在网页选择文件、预览并审核，再发布或回滚本机题库。刷新本地训练页即可验证。公网更新仍沿用生产部署流程。后台只随回环地址的开发服务运行，Cloudflare 构建不包含后台。
