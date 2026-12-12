@@ -4,21 +4,29 @@ import { writtenBank, writtenContext, writtenModuleAt, writtenProjects, writtenR
 import { clock, homeProjects, homeQuestionSettings, makeQuestion } from './training.js';
 import { answerInput, answerLabel, moduleScores, scoreAnswer, selfAssessmentScore, summarize, writtenLimit } from './scoring.js';
 
+import { activeTime, dailyLengths, dailyPlan, snapshot } from './session.js';
 import { brand, button, dock, icon, intro, navigation } from './components.js';
-import { clearHistory, isHistoryKey, readHistory, readLocalData, readModuleSettings, readHomeProjects, writePreference, writeReport } from './storage.js';
+import { clearHistory, isDraftKey, readDraft, readDrafts, removeDraft, writeDraft, readPracticeOptions, isHistoryKey, readHistory, readLocalData, readModuleSettings, readHomeProjects, writePreference, writeReport } from './storage.js';
 
 const app = document.querySelector('#app');
 let { settings, preferences, history } = readLocalData();
 let selectedModule = 'memory';
 let selectedFormat = 'objective';
 let homeSelection = readHomeProjects();
+let homeOptions = readPracticeOptions('home-options');
+let dailyOptions = readPracticeOptions('daily-options', { mode: 'normal', duration: 0 });
+let dailyLength = 6;
+const memoryDrafts = new Map();
+let unlock;
+let opening = false;
+let lastCheckpoint = 0;
 const savedSettings = new Map([['memory', settings]]);
 const unsavedReports = [];
 const escapeHtml = value => String(value).replace(/[&<>]/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[char]);
 const titleFor = module => module === 'memory' ? '口算与记忆' : moduleInfo[module][0];
 const reportModule = report => Object.hasOwn(moduleInfo, report.module) ? report.module : 'memory';
-const reportTitle = report => report.assessment ? '综合测验' : report.format === 'mixed' ? '综合训练' : report.projects?.length > 1 ? '综合文字训练'
+const reportTitle = report => report.assessment ? '综合测验' : report.daily ? '日常综合训练' : report.format === 'mixed' ? '综合训练' : report.projects?.length > 1 ? '综合文字训练'
   : report.module ? titleFor(reportModule(report)) + (report.format === 'written' ? ' · 文字练习' : '')
   : '口算训练';
 const unsavedPreferences = new Set();
@@ -56,7 +64,7 @@ function writtenCards() {
 }
 
 function homeStartCopy() {
-  return homeSelection.length ? `已选 ${homeSelection.length} 项 · 随机难度 · 不限时` : '请选择至少一项训练';
+  return homeSelection.length ? `已选 ${homeSelection.length} 项 · ${modes[homeOptions.mode][0]}难度 · ${durations[homeOptions.duration]}` : '请选择至少一项训练';
 }
 
 function homeModulePicker() {
@@ -68,10 +76,41 @@ function homeModulePicker() {
         'pick-project', homeSelection.includes(project.id));
     }).join('')}</div>
     <div class="utilities">${button('home-selection:all', '全选', 'text')}${button('home-selection:none', '清空', 'text')}${button('home-selection:invert', '反选', 'text')}</div>
+    <details class="practice-options"><summary>训练选项</summary>${practiceOptions('home', homeOptions)}</details>
     <div class="training-start"><small id="home-selection-status" role="status">${homeStartCopy()}</small>
       ${button('start-home', '开始训练', 'primary', homeSelection.length ? '' : 'disabled')}</div>
   </section>`;
 }
+function practiceOptions(scope, options) {
+  const choices = (group, entries, current) => entries.map(([id, label]) =>
+    `<button class="choice" data-action="${scope}-${group}:${id}" aria-pressed="${id === current}">${label}</button>`).join('');
+  return `<fieldset class="card"><legend>训练模式</legend><div class="choices mode-choices">
+    ${choices('mode', Object.entries(modes).map(([id, [label]]) => [id, label]), options.mode)}</div></fieldset>
+    <fieldset class="card"><legend>训练时长</legend><div class="choices duration-choices">
+    ${choices('duration', durationOptions.map(id => [id, durations[id]]), options.duration)}</div></fieldset>`;
+}
+
+function unfinishedTraining() {
+  const drafts = new Map(readDrafts().map(draft => [draft.id, draft]));
+  for (const [id, draft] of memoryDrafts) drafts.set(id, draft);
+  for (const report of unsavedReports) drafts.delete(report.id);
+  const rows = [...drafts.values()].sort((a, b) => b.savedAt - a.savedAt);
+  if (!rows.length) return '';
+  const row = draft => `<div class="resume-row"><div><strong>${reportTitle(draft)}</strong>
+    <small>已答 ${draft.attempts.length} 题 · 用时 ${clock(Math.floor(draft.elapsedMs / 1000))}</small></div>
+    ${button('restore:' + draft.id, '继续训练', 'secondary')}</div>`;
+  return `<section class="card"><h2>继续上次训练</h2>${row(rows[0])}
+    ${rows.length > 1 ? `<details><summary>其他未完成训练（${rows.length - 1}）</summary>${rows.slice(1).map(row).join('')}</details>` : ''}</section>`;
+}
+
+function dailyIntro() {
+  return `${intro('日常综合训练', '先各练一次六个模块，再按近期客观题的错题比例安排加练。')}
+    <fieldset class="card"><legend>本轮题量</legend><div class="choices mode-choices">
+      ${dailyLengths.map(n => `<button class="choice" data-action="daily-length:${n}" aria-pressed="${n === dailyLength}">${n} 题</button>`).join('')}</div></fieldset>
+    ${practiceOptions('daily', dailyOptions)}
+    ${dock(`<small>完成 ${dailyLength} 题或时间用尽时生成报告。</small>${button('start-daily', '开始日常训练')}`)}`;
+}
+
 function home() {
   const count = history.length;
   const answers = history.flatMap(report => report.attempts);
@@ -82,6 +121,10 @@ function home() {
     <div class="hero-content"><span class="eyebrow">工作记忆 · 自由训练</span><h2>口算训练</h2><p>选择题型和训练时长，按自己的节奏练习。</p>
     ${button('module:memory', '设置口算训练 <span aria-hidden="true">→</span>')}</div>
   </section>
+  <div id="unfinished-training">${unfinishedTraining()}</div>
+  <section class="card exercise-card"><div><h2>日常综合训练</h2>
+    <p>从六个模块各一题开始，可选题量和时长。</p></div>
+    ${button('go:daily', '设置日常训练')}</section>
   <section class="card exercise-card"><div><h2>综合测验</h2>
     <p>覆盖六个能力模块和四个文字专项，按表现调整难度。</p></div>
     ${button('go:assessment', '综合测验')}</section>
@@ -98,6 +141,7 @@ function assessmentIntro() {
 
 function free() {
   return `${intro('自由训练', '选择一个项目，练习自己想强化的能力。')}
+  <div id="unfinished-training">${unfinishedTraining()}</div>
   <section class="training-section" aria-labelledby="free-math">
     <h2 id="free-math">口算训练</h2>
     ${moduleGrid([['口算与记忆', '多步口算、方程、应用题和数字记忆', 'memory', 'blue']])}
@@ -149,7 +193,7 @@ function preferencesPage() {
       ${button('ask-clear-history', '清除训练记录', 'danger')}</section>
     <dialog aria-labelledby="clear-history-title">
       <h2 id="clear-history-title">清除训练记录？</h2>
-      <p>此操作会永久删除这个浏览器中的训练报告并重置首页进度，训练设置和反馈偏好会保留。</p>
+      <p>此操作会永久删除这个浏览器中的训练报告和未完成训练，并重置首页进度，训练设置和反馈偏好会保留。</p>
       <div class="paired">${button('cancel-clear-history', '取消', 'secondary', 'autofocus')}${button('clear-history', '确认清除', 'danger')}</div>
     </dialog>`;
 }
@@ -288,9 +332,11 @@ function report() {
   const misses = attempts.filter(answer => answer.correct === false);
   return `<section class="intro"><div class="report-mark" aria-hidden="true">✓</div><h1>${latest.assessment ? '综合测验报告' : '训练报告'}</h1><p>${latest.assessment
     ? `${reportDate.format(latest.date)} · 用时 ${clock(elapsed)} · ${reason === 'complete' ? '已完成' : '未完成'}`
-    : `${reportTitle(latest)} · ${reason === 'time' ? '计时结束' : '已结束训练'} · ${clock(elapsed)}`}</p></section>
+    : `${reportTitle(latest)} · ${reason === 'time' ? '计时结束' : reason === 'complete' ? '已完成' : '已结束训练'} · ${clock(elapsed)}`}</p></section>
+
   <section class="save-state" role="status">${notice}</section>
   ${latest.assessment ? assessmentReview(attempts) : ''}
+  ${latest.daily ? `<section class="card"><h2>本轮进度</h2><p>已答 ${attempts.length} / ${latest.daily.length} 题 · 已练 ${new Set(attempts.map(a => a.module)).size} / 6 个模块</p></section>` : ''}
   ${mixed && !written && writtenAttempts.length && !latest.assessment ? `<p class="save-state">已提交 ${total} 道客观题、${writtenAttempts.length} 道文字题。下方正确率只统计客观题。</p>` : ''}
   ${written ? `<div class="stats"><div><small>已提交</small><strong>${attempts.length}<em> 题</em></strong></div>
     <div><small>平均作答用时</small><strong>${average}<em>${attempts.length ? ' 秒' : ''}</em></strong></div></div>
@@ -306,7 +352,7 @@ function report() {
     `<p>${total ? '本次训练没有错题。' : '本次训练没有已提交的答案。'}</p>`}</section>`}
   ${mixed && !written && writtenAttempts.length ? writtenReport(writtenAttempts, module,
     writtenAttempts.map(answer => attempts.indexOf(answer))) : ''}
-  ${dock(button('go:home', '返回首页', 'secondary') + button(latest.assessment ? 'go:assessment' : mixed ? 'repeat-home' : latest.projects?.length > 1 ? 'repeat-written' : (written ? 'written:' : 'module:') + module, '再练一轮'), true)}`;
+  ${dock(button('go:home', '返回首页', 'secondary') + button(latest.assessment ? 'go:assessment' : latest.daily ? 'go:daily' : mixed ? 'repeat-home' : latest.projects?.length > 1 ? 'repeat-written' : (written ? 'written:' : 'module:') + module, '再练一轮'), true)}`;
 }
 
 const choiceLetters = ['A', 'B', 'C', 'D'];
@@ -315,7 +361,7 @@ const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '−', '0', '⌫'];
 function exercise() {
   const choice = session.question.rule === 'choice.1';
   const written = session.question.rule === 'written.1';
-  const title = session.assessment ? '综合测验 · ' + titleFor(session.question.module) : session.plan ? '综合训练 · ' + titleFor(session.question.module)
+  const title = session.daily ? '日常 · ' + titleFor(session.question.module) : session.assessment ? '综合测验 · ' + titleFor(session.question.module) : session.plan ? '综合训练 · ' + titleFor(session.question.module)
     : session.projects?.length > 1 ? '综合文字训练' : titleFor(session.module);
   return `<main class="workout${written ? ' written-workout' : ''}" aria-label="${title}">
 
@@ -333,12 +379,13 @@ function exercise() {
         `<button type="button" data-action="key:${key}" aria-label="${key === '⌫' ? '退格' : key === '−' ? '负号' : key}">${key}</button>`).join('')}</div>`}
     <div class="feedback" id="feedback" role="status" aria-atomic="true"></div>
     ${button('submit', written ? '提交回答' : '确认答案', 'primary workout-action')}
-    <dialog aria-labelledby="exit-title"><h2 id="exit-title">结束本次训练？</h2><p>已提交的答案会保存到训练记录。</p>
-      <div class="paired">${button('resume', '继续答题', 'secondary')}${button('finish', '结束并保存')}</div>
+    <dialog aria-labelledby="exit-title"><h2 id="exit-title">训练已暂停</h2><p id="pause-message">暂停并退出后，可以从这道题继续。结束训练会生成本次报告。</p>
+      ${button('pause', '暂停并退出', 'primary pause-exit')}
+      <div class="paired">${button('resume', '继续答题', 'secondary')}${button('finish', '结束并保存', 'secondary')}</div>
     </dialog>
   </main>`;
 }
-const screens = { home, free, assessment: assessmentIntro, settings: trainingSettings, preferences: preferencesPage, progress, report };
+const screens = { home, free, daily: dailyIntro, assessment: assessmentIntro, settings: trainingSettings, preferences: preferencesPage, progress, report };
 function render() {
   document.documentElement.dataset.motion = preferences.motion ? 'on' : 'off';
   app.dataset.screen = screen;
@@ -350,7 +397,7 @@ function render() {
   }
   app.innerHTML = `<aside class="rail">${brand}${navigation(screen)}</aside>
     <header class="mobile-header">${brand}</header><main class="page">${screens[screen]()}
-    <div id="profile-status" class="save-state" role="status">${unsavedPreferences.size ? '部分偏好仅在当前页面生效。' : ''}</div></main>`;
+    <div id="profile-status" class="save-state" role="status">${(screen !== 'report' && notice) || (memoryDrafts.size ? '浏览器无法保存训练进度，离开此页面后可能丢失。' : unsavedPreferences.size ? '部分偏好仅在当前页面生效。' : '')}</div></main>`;
 }
 function go(destination) {
   notice = '';
@@ -364,7 +411,7 @@ function go(destination) {
 
 function updateTime() {
   if (!session) return;
-  const elapsed = Math.floor((Date.now() - session.started) / 1000);
+  const elapsed = Math.floor(activeTime(session, performance.now()) / 1000);
   const limit = session.settings.duration;
   if (limit && elapsed >= limit) {
     finish('time');
@@ -374,10 +421,11 @@ function updateTime() {
   const timer = document.querySelector('#timer');
   if (timer.textContent !== time) timer.textContent = time;
   const bar = document.querySelector('#timer-progress');
-  bar.hidden = !limit && !session.assessment;
-  bar.max = session.assessment ? assessmentLength : limit || 1;
-  bar.value = session.assessment ? session.attempts.length : elapsed;
-  bar.setAttribute('aria-label', session.assessment ? '测验进度' : '训练时间');
+  const target = session.assessment ? assessmentLength : session.daily?.length;
+  bar.hidden = !limit && !target;
+  bar.max = target || limit || 1;
+  bar.value = target ? session.attempts.length : elapsed;
+  bar.setAttribute('aria-label', target ? '答题进度' : '训练时间');
 }
 
 function updateExercise() {
@@ -385,13 +433,13 @@ function updateExercise() {
   const choice = question.rule === 'choice.1';
   const recallQuestion = question.rule === 'digits.1';
   const index = attempts.length + (evaluated ? 0 : 1);
+  const target = session.assessment ? assessmentLength : session.daily?.length;
+  document.querySelector('#counter').textContent = '第 ' + index + (target ? ' / ' + target : '') + ' 题';
   if (question.rule === 'written.1') {
-    document.querySelector('#counter').textContent = '第 ' + index + (session.assessment ? ' / ' + assessmentLength : '') + ' 题';
     updateWrittenExercise();
     updateTime();
     return;
   }
-  document.querySelector('#counter').textContent = '第 ' + index + (session.assessment ? ' / ' + assessmentLength : '') + ' 题';
   const expression = document.querySelector('#expression');
   const prompt = recallQuestion && !previewing ? '请倒序输入数字' : question.expression;
   if (expression.textContent !== prompt) expression.textContent = prompt;
@@ -410,7 +458,7 @@ function updateExercise() {
   if (feedback.textContent !== message) feedback.textContent = message;
   feedback.className = 'feedback' + (evaluated ? evaluated.correct ? ' success' : ' error' : '');
   const action = document.querySelector('[data-action="submit"]');
-  action.textContent = evaluated ? session.assessment && index === assessmentLength ? '查看报告' : '继续' : '确认答案';
+  action.textContent = evaluated ? target && index === target ? '查看报告' : '继续' : '确认答案';
   action.classList.toggle('confirmed', Boolean(evaluated?.correct));
   action.disabled = !evaluated && (previewing || answerInput(question, input) === null);
   for (const [index, control] of [...document.querySelectorAll('.keypad button')].entries()) {
@@ -460,16 +508,21 @@ function beginQuestion(question, now) {
 }
 
 function tick() {
-  if (session?.previewing && Date.now() >= session.shown) {
+  if (!session || session.activeSince === null) return;
+  const now = activeTime(session, performance.now());
+  if (session.previewing && now >= session.shown) {
     session.previewing = false;
-    session.shown = Date.now();
+    checkpoint();
     updateExercise();
   } else updateTime();
+  if (session && now - lastCheckpoint >= 5000) checkpoint();
 }
 
 function makeSessionQuestion(configuration, attempts = [], previous) {
-  const { projects, plan, ...options } = configuration;
+  const { projects, plan, daily, ...options } = configuration;
+  if (daily && attempts.length >= daily.length) return null;
   const settings = configuration.assessment ? assessmentQuestionSettings(attempts)
+    : daily ? homeQuestionSettings([daily[attempts.length]], 0, configuration.mode)
     : plan ? homeQuestionSettings(plan, attempts.length, configuration.mode) : options;
   if (!settings) return null;
   if (projects?.length) settings.module = writtenModuleAt(projects, attempts.length);
@@ -489,19 +542,95 @@ function start(configuration = { ...structuredClone(settings), module: selectedM
   refreshHistory();
   const question = makeSessionQuestion(configuration);
   if (!question) return;
-  if (configuration.format !== 'written' && preferences.sound && globalThis.AudioContext) {
-    try {
-      audio ??= new AudioContext();
-      audio.resume().catch(() => {});
-    } catch { audio = undefined; }
-  }
-  const now = Date.now();
-  session = { module: configuration.module, format: configuration.format,
-    projects: configuration.projects, plan: configuration.plan, assessment: configuration.assessment, settings: configuration, started: now, attempts: [], advanceAfter: 0 };
-  beginQuestion(question, now);
-  go('exercise');
-  app.querySelector('.question').focus();
-  ticker = setInterval(tick, 100);
+  const id = crypto.randomUUID();
+  openTraining(id, () => {
+    session = { id, module: configuration.module, format: configuration.format,
+      projects: configuration.projects, plan: configuration.plan, assessment: configuration.assessment,
+      daily: configuration.daily, settings: configuration, attempts: [], advanceAfter: 0, elapsedMs: 0, activeSince: null };
+    beginQuestion(question, 0);
+    return session;
+  });
+}
+
+async function openTraining(id, load) {
+  if (opening || session) return;
+  opening = true;
+  const enter = () => {
+    const draft = load();
+    if (!draft) { go('home'); return; }
+    session = draft;
+    if (session.format !== 'written' && preferences.sound && globalThis.AudioContext) {
+      try {
+        audio ??= new AudioContext();
+        audio.resume().catch(() => {});
+      } catch { audio = undefined; }
+    }
+    session.activeSince = performance.now();
+    checkpoint();
+    go('exercise');
+    if (!session) return;
+    app.querySelector('.question').focus();
+    ticker = setInterval(tick, 100);
+  };
+  try {
+    if (navigator.locks) {
+      await navigator.locks.request('neuron-gym:session:' + id, { ifAvailable: true }, async lock => {
+        if (!lock) {
+          notice = '这次训练正在另一个标签页中进行，请先在那里暂停。';
+          render();
+          return;
+        }
+        const closed = new Promise(resolve => { unlock = resolve; });
+        enter();
+        if (session) await closed;
+      });
+    } else enter();
+  } finally { opening = false; }
+}
+
+function checkpoint() {
+  const draft = snapshot(session, performance.now());
+  const saved = writeDraft(draft);
+  if (saved) memoryDrafts.delete(draft.id);
+  else memoryDrafts.set(draft.id, draft);
+  lastCheckpoint = draft.elapsedMs;
+  return saved;
+}
+
+function stopClock() {
+  if (!session) return;
+  session.elapsedMs = activeTime(session, performance.now());
+  session.activeSince = null;
+  updateTime();
+}
+
+function askExit() {
+  stopClock();
+  if (!session) return;
+  const saved = checkpoint();
+  app.querySelector('dialog').showModal();
+  if (!saved) document.getElementById('pause-message').textContent = '浏览器无法保存进度。可以在当前页面继续，刷新或关闭可能丢失训练。';
+}
+
+function closeSession() {
+  clearInterval(ticker);
+  session = undefined;
+  unlock?.();
+  unlock = undefined;
+}
+
+function pauseAndLeave() {
+  stopClock();
+  if (!session) return;
+  checkpoint();
+  closeSession();
+  go('home');
+}
+
+function continueHere() {
+  app.querySelector('dialog').close();
+  session.activeSince = performance.now();
+  tick();
 }
 function playCorrect() {
   if (!preferences.sound || audio?.state !== 'running') return;
@@ -528,23 +657,25 @@ function enterKey(key) {
   } else if (session.input.replace('-', '').length < (session.question.rule === 'digits.1' ? session.question.value.length : 8)) {
     session.input += key;
   }
+  checkpoint();
   updateExercise();
 }
 function submit() {
   if (!session || document.querySelector('dialog').open) return;
   updateTime();
   if (!session) return;
-  const now = Date.now();
+  const now = activeTime(session, performance.now());
   if (session.evaluated) {
     if (now < session.advanceAfter) return;
     const next = makeSessionQuestion(session.settings, session.attempts, session.question.expression);
     if (!next) {
-      if (session.assessment) finish('complete');
+      if (session.assessment || session.daily) finish('complete');
       return;
     }
-    const replaceControls = (session.plan || session.assessment) && (next.module !== session.question.module ||
+    const replaceControls = (session.plan || session.assessment || session.daily) && (next.module !== session.question.module ||
       renderedAnswerType(next) !== renderedAnswerType(session.question));
     beginQuestion(next, now);
+    checkpoint();
     if (replaceControls) {
       render();
       app.querySelector('.question')?.focus({ preventScroll: true });
@@ -559,6 +690,7 @@ function submit() {
     session.evaluated = result;
     session.attempts.push(result);
     session.advanceAfter = now + 330;
+    checkpoint();
     if (session.evaluated.correct) playCorrect();
     if (session.question.rule === 'written.1') {
       document.getElementById('written-answer').blur();
@@ -582,19 +714,21 @@ function refreshHistory() {
 
 function finish(reason) {
   if (!session) return;
-  clearInterval(ticker);
   const date = Date.now();
-  const elapsed = Math.floor((date - session.started) / 1000);
-  if (session.assessment && session.attempts.length === assessmentLength) reason = 'complete';
-  latest = { id: crypto.randomUUID(), module: session.module, format: session.format, assessment: session.assessment, projects: session.projects, plan: session.plan, attempts: session.attempts, date, reason,
+  const elapsed = Math.floor(activeTime(session, performance.now()) / 1000);
+  if (session.attempts.length === (session.assessment ? assessmentLength : session.daily?.length)) reason = 'complete';
+  latest = { id: session.id, daily: session.daily, settings: session.settings, module: session.module, format: session.format, assessment: session.assessment, projects: session.projects, plan: session.plan, attempts: session.attempts, date, reason,
     elapsed: reason === 'time' ? session.settings.duration : elapsed };
-  if (writeReport(latest)) notice = '已保存到此浏览器';
-  else {
+  if (writeReport(latest)) {
+    removeDraft(session.id);
+    notice = '已保存到此浏览器';
+  } else {
     notice = '浏览器无法写入存储，记录仅保存在当前页面。';
     unsavedReports.push(latest);
   }
   refreshHistory();
-  session = undefined;
+  memoryDrafts.delete(session.id);
+  closeSession();
   screen = 'report';
   render();
   window.scrollTo(0, 0);
@@ -603,6 +737,20 @@ function finish(reason) {
   heading.focus({ preventScroll: true });
 }
 window.addEventListener('storage', event => {
+  if (session && (event.key === null || (event.key === 'neuron-gym:draft:' + session.id && event.newValue === null))) {
+    memoryDrafts.delete(session.id);
+    closeSession();
+    go('home');
+  }
+  if (isDraftKey(event.key)) {
+    const section = document.getElementById('unfinished-training');
+    if (section) {
+      const open = section.querySelector('details')?.open;
+      section.innerHTML = unfinishedTraining();
+      if (open && section.querySelector('details')) section.querySelector('details').open = true;
+    }
+    return;
+  }
   if (event.key === null || isHistoryKey(event.key)) {
     refreshHistory();
     const openFolds = [...app.querySelectorAll('.history-fold')].map(fold => fold.open);
@@ -622,7 +770,7 @@ app.addEventListener('click', event => {
       selectedModule = value;
       selectedFormat = action === 'written' ? 'written' : 'objective';
       settings = selectedFormat === 'written'
-        ? savedSettings.get('written:' + value) ?? { mode: 'random', duration: 0 }
+        ? savedSettings.get('written:' + value) ?? readPracticeOptions('written:' + value)
         : savedSettings.get(value) ?? readModuleSettings(value);
       go('settings');
       return;
@@ -632,6 +780,7 @@ app.addEventListener('click', event => {
       const cleared = clearHistory();
       if (cleared) {
         unsavedReports.length = 0;
+        memoryDrafts.clear();
         latest = undefined;
       }
       refreshHistory();
@@ -658,11 +807,33 @@ app.addEventListener('click', event => {
       savePreference('home-projects', homeSelection);
       return;
     }
+    case 'daily-length': dailyLength = Number(value); render(); return;
+    case 'daily-mode':
+    case 'daily-duration':
+    case 'home-mode':
+    case 'home-duration': {
+      const [scope, field] = action.split('-');
+      const options = { ...(scope === 'daily' ? dailyOptions : homeOptions), [field]: field === 'duration' ? Number(value) : value };
+      if (scope === 'daily') dailyOptions = options;
+      else homeOptions = options;
+      savePreference(scope + '-options', options);
+      render();
+      if (scope === 'home') app.querySelector('.practice-options').open = true;
+      app.querySelector(`[data-action="${action}:${value}"]`).focus({ preventScroll: true });
+      return;
+    }
+    case 'start-daily': {
+      refreshHistory();
+      const daily = dailyPlan(dailyLength, history);
+      start({ ...dailyOptions, format: 'mixed', module: daily[0], daily });
+      return;
+    }
+    case 'restore': openTraining(value, () => memoryDrafts.get(value) ?? readDraft(value)); return;
     case 'start-home':
     case 'repeat-home': {
       const plan = action === 'repeat-home' ? latest.plan : homeSelection;
       const first = homeQuestionSettings(plan, 0);
-      if (first) start({ mode: 'random', duration: 0, format: 'mixed', module: first.module, plan: [...plan] });
+      if (first) start({ ...(action === 'repeat-home' ? latest.settings ?? { mode: 'random', duration: 0 } : homeOptions), format: 'mixed', module: first.module, plan: [...plan] });
       return;
     }
     case 'repeat-written': {
@@ -679,8 +850,9 @@ app.addEventListener('click', event => {
     }
     case 'start-assessment': start({ assessment: assessmentVersion, duration: 0, format: 'mixed', module: 'memory' }); return;
     case 'start': start(); return;
-    case 'exit': app.querySelector('dialog').showModal(); return;
-    case 'resume': app.querySelector('dialog').close(); return;
+    case 'exit': askExit(); return;
+    case 'pause': pauseAndLeave(); return;
+    case 'resume': continueHere(); return;
     case 'finish': finish('exit'); return;
     case 'key': enterKey(value); return;
     case 'option': enterKey(String(Number(value) + 1)); return;
@@ -694,8 +866,10 @@ app.addEventListener('click', event => {
     case 'duration': settings = { ...settings, duration: Number(value) }; break;
     default: return;
   }
-  if (selectedFormat === 'written') savedSettings.set('written:' + selectedModule, settings);
-  else {
+  if (selectedFormat === 'written') {
+    savedSettings.set('written:' + selectedModule, settings);
+    savePreference('written:' + selectedModule, settings);
+  } else {
     savedSettings.set(selectedModule, settings);
     savePreference(settingsKey(selectedModule), settings);
   }
@@ -741,12 +915,13 @@ app.addEventListener('change', event => {
 app.addEventListener('input', event => {
   if (event.target.id !== 'written-answer' || !session || session.evaluated) return;
   session.input = event.target.value;
+  checkpoint();
   app.querySelector('[data-action="submit"]').disabled = answerInput(session.question, session.input) === null;
 });
 window.addEventListener('keydown', event => {
   if (!session || document.querySelector('dialog').open || event.metaKey || event.ctrlKey || event.altKey) return;
   const key = event.key;
-  if (event.isComposing || event.target.id === 'written-answer') return;
+  if (event.isComposing || (event.target.id === 'written-answer' && key !== 'Escape')) return;
   if (session.question.rule === 'written.1' && key !== 'Escape') return;
   if (/^\d$/.test(key) || key === 'Backspace' || key === '-') {
     event.preventDefault();
@@ -757,7 +932,17 @@ window.addEventListener('keydown', event => {
     if (!event.repeat) submit();
   } else if (key === 'Escape') {
     event.preventDefault();
-    app.querySelector('dialog').showModal();
+    askExit();
   }
 });
+app.addEventListener('cancel', event => {
+  if (session && event.target.matches('dialog')) {
+    event.preventDefault();
+    continueHere();
+  }
+}, true);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && session) pauseAndLeave();
+});
+window.addEventListener('pagehide', () => { if (session) pauseAndLeave(); });
 render();

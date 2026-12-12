@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clearHistory, readLocalData, readModuleSettings, writePreference, writeReport } from '../src/storage.js';
+import { clearHistory, readDraft, readDrafts, readLocalData, readPracticeOptions, writeDraft, readModuleSettings, writePreference, writeReport } from '../src/storage.js';
 
 function browserStorage() {
   const values = new Map();
@@ -37,6 +37,15 @@ test('existing browser history remains readable alongside new independent report
   assert.deepEqual(readLocalData().settings.types, ['divide']);
   assert.deepEqual(readLocalData().preferences, { sound: true, motion: false });
 
+  const draft = { id: 'draft-1', version: 1, elapsedMs: 543, savedAt: 8, settings: {},
+    attempts: [], question: { module: 'abstraction' } };
+  assert.ok(writeDraft(draft));
+  assert.deepEqual(readDrafts(), [draft]);
+  assert.ok(writeDraft({ ...draft, id: latest.id }));
+  assert.equal(readDraft(latest.id), null);
+  assert.ok(writePreference('written:abstraction', { mode: 'intensive', duration: 60 }));
+  assert.deepEqual(readPracticeOptions('written:abstraction'), { mode: 'intensive', duration: 60 });
+
   globalThis.localStorage = browserStorage();
   assert.deepEqual(readLocalData().history, []);
   assert.equal(readLocalData().preferences.sound, false);
@@ -44,6 +53,8 @@ test('existing browser history remains readable alongside new independent report
   assert.deepEqual(readLocalData().history, [latest, newer, previous]);
   firstBrowser.setItem('another-app:history', 'keep');
   assert.equal(clearHistory(), true);
+  assert.deepEqual(readDrafts(), []);
+  assert.equal(firstBrowser.getItem('neuron-gym:draft:draft-1'), null);
   assert.deepEqual(readLocalData().history, []);
   assert.equal(firstBrowser.getItem('neuron-gym:history'), null);
   assert.equal(firstBrowser.getItem('neuron-gym:report:report-a'), null);

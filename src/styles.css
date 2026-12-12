@@ -262,3 +262,10 @@ dialog::backdrop { background: #20203062; }
 .module-copy .module-principle, .intro .module-principle { display: block; margin-top: 4px; font-size: .73rem; }
 .assessment-intro .button { margin-top: 14px; }
 .assessment-comments > p { margin-top: 9px; }
+
+.practice-options { margin-top: 12px; }
+.practice-options > summary { cursor: pointer; color: var(--accent); margin-bottom: 8px; }
+.practice-options .mode-choices .choice { min-height: 45px; }
+.resume-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 9px; }
+.resume-row small { display: block; }
+.pause-exit { width: 100%; margin-bottom: 10px; }
