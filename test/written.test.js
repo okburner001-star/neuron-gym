@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { scoreAnswer, summarize, writtenLimit } from '../src/scoring.js';
 import { makeQuestion } from '../src/training.js';
-import { writtenBank, writtenVersion } from '../src/written.js';
+import { writtenBank, writtenReference, writtenVersion } from '../src/written.js';
 
 test('written bank spans four skill modules, six required subjects, and 48 unique cases', () => {
   const cases = Object.values(writtenBank).flat();
@@ -55,4 +55,14 @@ test('written answers preserve original paragraphs and reference without affecti
   assert.deepEqual(summarize([saved]), { total: 0, correct: 0, accuracy: null });
   assert.deepEqual(summarize([saved, { correct: false }, { correct: true }]),
     { total: 2, correct: 1, accuracy: 50 });
+});
+
+test('reports use the expanded example only when the original prompt still matches', () => {
+  const [id, , , , expression] = writtenBank.decision[0];
+  const archived = { id: 'written-' + id, expression, reference: '旧参考思路' };
+  const sample = writtenReference(archived, 'decision');
+  assert.match(sample, /首要问题[\s\S]+预算[\s\S]+两周检查/);
+  assert.match(sample, /€10,000[\s\S]+€8,750/);
+  assert.equal(writtenReference({ ...archived, expression: '修改过的题目' }, 'decision'), archived.reference);
+  assert.equal(writtenReference(archived, 'memory'), archived.reference);
 });

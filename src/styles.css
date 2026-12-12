@@ -208,7 +208,6 @@ dialog::backdrop { background: #20203062; }
 .written-workout .question h1 { font-size: clamp(18px, 5vw, 26px); }
 .written-context { margin-top: 7px; }
 .written-context p, .written-context li { font-size: .9rem; color: var(--ink); }
-.written-context h2 { margin-top: 10px; font-size: .95rem; }
 .written-context ul { padding-left: 1.3em; margin: 4px 0 0; }
 .written-workout .answer { font-size: .78rem; }
 .written-answer {
@@ -220,3 +219,7 @@ dialog::backdrop { background: #20203062; }
 .written-review summary { font-weight: 650; cursor: pointer; }
 .written-review h3 { font-size: .95rem; margin: 12px 0 0; }
 .preserve-lines { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.self-review { margin-top: 12px; color: var(--muted); font-size: .86rem; }
+.self-review summary { font-weight: 600; cursor: pointer; }
+.self-review ul { padding-left: 1.3em; margin: 4px 0 0; }

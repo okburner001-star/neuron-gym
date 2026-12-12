@@ -1,5 +1,5 @@
 import { applications, choiceModes, durationOptions, durations, modes, moduleInfo, modules, moduleTypes, operations, questionTypes, recall, settingsKey } from './content.js';
-import { writtenBank } from './written.js';
+import { writtenBank, writtenReference } from './written.js';
 import { clock, makeQuestion } from './training.js';
 import { answerInput, answerLabel, scoreAnswer, summarize, writtenLimit } from './scoring.js';
 
@@ -45,7 +45,7 @@ function home() {
   <section><div class="heading-row"><h2>训练模块</h2>${button('go:free', '自由训练 →', 'text')}</div>${moduleGrid()}</section>`;
 }
 function writtenEntry() {
-  return `<section class="card"><h2>文字练习</h2><p>商业、音乐、科技公司、医疗、公共政策、保险和生活案例。用自己的话作答，提交后查看参考思路。</p>
+  return `<section class="card"><h2>文字练习</h2><p>商业、音乐、科技公司、医疗、公共政策、保险和生活案例。用自己的话作答，提交后查看参考答案。</p>
     <div class="written-links">${Object.keys(writtenBank).map(module =>
       button('written:' + module, titleFor(module) + ' · 文字练习', 'secondary')).join('')}</div></section>`;
 }
@@ -67,7 +67,7 @@ function trainingSettings() {
   } : memory ? modes : choiceModes;
   const choices = catalog => Object.entries(catalog).map(([id, [label, sign]]) =>
     `<button class="choice" data-action="type:${id}" aria-pressed="${settings.types.includes(id)}"><b aria-hidden="true">${sign}</b>${label}</button>`).join('');
-  return `<section class="intro"><button class="back" data-action="go:free">‹ 自由训练</button><h1>${written ? titleFor(selectedModule) + ' · 文字练习' : memory ? '口算与记忆设置' : titleFor(selectedModule) + '设置'}</h1><p>${written ? '先写下你的思路，再对照参考和自评要点。' : '选择想练习的题型、模式和时长。'}</p></section>
+  return `<section class="intro"><button class="back" data-action="go:free">‹ 自由训练</button><h1>${written ? titleFor(selectedModule) + ' · 文字练习' : memory ? '口算与记忆设置' : titleFor(selectedModule) + '设置'}</h1><p>${written ? '先写下你的思路，提交后查看完整的参考答案。' : '选择想练习的题型、模式和时长。'}</p></section>
   ${!written && Object.hasOwn(writtenBank, selectedModule) ?
     `<section class="card exercise-card"><div><h2>文字练习</h2><p>用文字解释你的判断。</p></div>${button('written:' + selectedModule, '进入文字练习', 'secondary')}</section>` : ''}
   ${written ? '' : `<fieldset class="card"><legend>题型 <small>已选 ${selected} / ${Object.keys(catalog).length}</small></legend>
@@ -106,14 +106,19 @@ function progress() {
     return `<button data-action="report:${index}">${icon(module, moduleInfo[module][3])}<span><strong>${report.module ? titleFor(module) : '口算训练'}${report.format === 'written' ? ' · 文字练习' : ''}</strong><small>${date} · ${report.attempts.length} 题</small></span><b>${report.format === 'written' ? '回顾' : accuracy === null ? '—' : accuracy + '%'} ›</b></button>`;
   }).join('')}</div>` : `<div class="card empty"><h2>还没有训练记录</h2><p>结束一轮训练后，可在这里回看表现。</p>${button('module:memory', '设置口算训练')}</div>`}`;
 }
-function writtenReport(attempts) {
+function selfReview(checklist) {
+  return `<details class="self-review"><summary>自评要点</summary>
+    <ul>${checklist.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul></details>`;
+}
+
+function writtenReport(attempts, module) {
   return `<section class="card"><h2>文字作答回顾</h2>
   ${attempts.length ? attempts.map(answer => `<details class="written-review">
     <summary>${escapeHtml(answer.title)} · ${escapeHtml(answer.domain)}</summary>
     <p>${escapeHtml(answer.expression)}</p>
     <h3>你的回答</h3><p class="preserve-lines">${escapeHtml(answer.input)}</p>
-    <h3>参考思路</h3><p>${escapeHtml(answer.reference)}</p>
-    <h3>自评要点</h3><ul>${answer.checklist.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>
+    <h3>参考答案</h3><p class="preserve-lines">${escapeHtml(writtenReference(answer, module))}</p>
+    ${selfReview(answer.checklist)}
     </details>`).join('') : '<p>本次训练没有已提交的文字答案。</p>'}</section>`;
 }
 
@@ -128,7 +133,7 @@ function report() {
   <section class="save-state" role="status">${notice}</section>
   ${written ? `<div class="stats"><div><small>已提交</small><strong>${attempts.length}<em> 题</em></strong></div>
     <div><small>平均作答用时</small><strong>${average}<em>${attempts.length ? ' 秒' : ''}</em></strong></div></div>
-    ${writtenReport(attempts)}` : `<div class="stats"><div><small>答对 / 已答</small><strong>${correct} / ${total}</strong></div><div><small>正确率</small><strong>${accuracy === null ? '—' : accuracy + '%'}</strong></div><div><small>平均答题用时</small><strong>${average}<em>${total ? ' 秒' : ''}</em></strong></div></div>
+    ${writtenReport(attempts, module)}` : `<div class="stats"><div><small>答对 / 已答</small><strong>${correct} / ${total}</strong></div><div><small>正确率</small><strong>${accuracy === null ? '—' : accuracy + '%'}</strong></div><div><small>平均答题用时</small><strong>${average}<em>${total ? ' 秒' : ''}</em></strong></div></div>
   ${total ? `<section class="card"><h2>题型表现</h2><div class="breakdown">${Object.entries(questionTypes).map(([type, [label]]) => {
     const row = summarize(attempts.filter(answer => answer.type === type));
     return row.total ? `<div><span>${label}</span><progress max="${row.total}" value="${row.correct}" aria-label="${label}正确题数"></progress><b>${row.correct} / ${row.total}</b></div>` : '';
@@ -265,9 +270,9 @@ function updateWrittenExercise() {
   if (answer.value !== input) answer.value = input;
   answer.readOnly = Boolean(evaluated);
   document.getElementById('question-instruction').textContent = evaluated ? '已记录回答' : '文字练习 · ' + question.domain;
-  document.getElementById('expression').textContent = evaluated ? '参考思路' : question.title;
+  document.getElementById('expression').textContent = evaluated ? '参考答案' : question.title;
   document.getElementById('written-context').innerHTML = evaluated
-    ? `<p>${escapeHtml(question.reference)}</p><h2>自评要点</h2><ul>${question.checklist.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>`
+    ? `<p class="preserve-lines">${escapeHtml(question.reference)}</p>${selfReview(question.checklist)}`
     : `<p>${escapeHtml(question.expression)}</p>`;
   document.getElementById('answer').textContent = evaluated ? '你的回答已提交' : '用自己的话作答';
   const action = app.querySelector('[data-action="submit"]');
