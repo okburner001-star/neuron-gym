@@ -51,7 +51,7 @@ npm test
 
 ## Phase 8 · 文字题 AI 点评
 
-提交文字题后，在参考答案下选择「生成 AI 点评」。浏览器仅发送题目 ID 与本次作答。Worker 从内置题库取题面与自评要点。点评临时显示在本题下方，训练记录继续保存在本机。
+在偏好设置开启「报告自动生成 AI 点评」后，新报告会自动点评最后一道已提交的文字题。浏览器仅发送该题 ID 与作答，Worker 从内置题库取题面与自评要点。点评和报告一起保存在本机。回看历史报告时可手动生成点评。
 
 Cloudflare 从仓库根目录构建并使用 Wrangler 部署，以加载 Worker 和 AI、限流绑定。使用 Wrangler 4.36 或更新版本。部署前执行 `npm test && npm run build`，用 `npx wrangler deploy --dry-run` 检查打包。
 

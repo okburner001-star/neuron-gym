@@ -208,7 +208,9 @@ function preferencesPage() {
   return `${intro('偏好设置', '训练记录、训练设置和反馈偏好仅保存在这台设备的当前浏览器中。')}
     <div class="card preference-list">
     <label>答对音效<input type="checkbox" data-pref="sound" ${preferences.sound ? 'checked' : ''}></label>
-    <label>答题动效<input type="checkbox" data-pref="motion" ${preferences.motion ? 'checked' : ''}></label></div>
+    <label>答题动效<input type="checkbox" data-pref="motion" ${preferences.motion ? 'checked' : ''}></label>
+    <label>报告自动生成 AI 点评<input type="checkbox" data-pref="aiFeedback" ${preferences.aiFeedback ? 'checked' : ''}></label>
+    <p>开启后，每份新报告会把最后一道已提交的文字题及回答发送给 AI 服务。答题前可随时更改此设置。</p></div>
     <section class="card exercise-card"><div><h2>训练记录</h2><p id="history-status" role="status">可清除此浏览器中的训练历史。</p></div>
       ${button('ask-clear-history', '清除训练记录', 'danger')}</section>
     <dialog aria-labelledby="clear-history-title">
@@ -393,6 +395,24 @@ function assessmentReview(attempts, version) {
   </section>`;
 }
 
+const feedbackRequests = new Map();
+
+function reportFeedback(report, writtenAttempts) {
+  if (!writtenAttempts.length) return '';
+  const answer = writtenAttempts.at(-1);
+  const pending = feedbackRequests.get(report.id);
+  const message = report.aiFeedback?.text ?? pending ?? (preferences.aiFeedback
+    ? '可为这份报告生成点评。' : '在偏好设置开启后，新报告会自动点评。');
+  return `<section class="card ai-feedback" aria-labelledby="ai-feedback-title">
+    <h2 id="ai-feedback-title">AI 点评</h2>
+    <p>点评范围 · 最近一道文字题《${escapeHtml(answer.title)}》</p>
+    <p class="preserve-lines" role="status">${escapeHtml(message)}</p>
+    ${report.aiFeedback || pending === '正在生成点评…' ? '' : preferences.aiFeedback
+      ? button('request-feedback', pending ? '重试点评' : '生成点评', 'secondary')
+      : button('go:preferences', '前往偏好设置', 'secondary')}
+  </section>`;
+}
+
 function report() {
   const { attempts, elapsed, reason } = latest;
   const module = reportModule(latest);
@@ -407,6 +427,7 @@ function report() {
     : `${reportTitle(latest)} · ${reason === 'time' ? '计时结束' : reason === 'complete' ? '已完成' : '已结束训练'} · ${clock(elapsed)}`}</p></section>
 
   <section class="save-state" role="status">${notice}</section>
+  ${reportFeedback(latest, writtenAttempts)}
   ${latest.assessment ? assessmentReview(attempts, latest.assessment) : ''}
   ${latest.daily ? `<section class="card"><h2>本轮进度</h2><p>已答 ${attempts.length} / ${latest.daily.length} 题 · 已练 ${new Set(attempts.map(a => a.module)).size} / 6 个模块</p></section>` : ''}
   ${latest.settings?.recommendation ? recommendationCard(latest.settings.recommendation) : ''}
@@ -555,13 +576,16 @@ function fitWrittenViewport() {
 window.visualViewport?.addEventListener('resize', fitWrittenViewport);
 window.visualViewport?.addEventListener('scroll', fitWrittenViewport);
 
-async function requestFeedback(control) {
-  const submitted = session?.evaluated;
-  if (submitted?.rule !== 'written.1') return;
-  const status = control.parentElement.querySelector('[role="status"]');
-  control.disabled = true;
-  status.textContent = '正在生成点评…';
-  let success = false;
+async function requestFeedback(report) {
+  const submitted = report.attempts.findLast(answer => answer.rule === 'written.1');
+  if (!preferences.aiFeedback || !submitted || report.aiFeedback ||
+    feedbackRequests.get(report.id) === '正在生成点评…') return;
+  const refreshPanel = () => {
+    if (screen !== 'report' || latest.id !== report.id) return;
+    app.querySelector('.ai-feedback').outerHTML = reportFeedback(latest, latest.attempts.filter(a => a.rule === 'written.1'));
+  };
+  feedbackRequests.set(report.id, '正在生成点评…');
+  refreshPanel();
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), 15000);
   try {
@@ -571,19 +595,33 @@ async function requestFeedback(control) {
       body: JSON.stringify({ id: submitted.id, answer: submitted.input }),
     });
     if (response.status === 429) {
-      status.textContent = '点评请求较多，请稍后再试。';
+      feedbackRequests.set(report.id, '点评请求较多，请稍后重试。');
       return;
     }
     if (!response.ok) throw new Error('Feedback unavailable');
     const result = await response.json();
     if (typeof result.feedback !== 'string' || !result.feedback.trim()) throw new Error('Empty feedback');
-    status.textContent = result.feedback;
-    success = true;
+    refreshHistory();
+    const current = history.find(item => item.id === report.id);
+    if (!current) return;
+    const updated = { ...current, aiFeedback: { questionId: submitted.id, text: result.feedback } };
+    const index = unsavedReports.findIndex(item => item.id === report.id);
+    if (writeReport(updated)) {
+      if (index >= 0) unsavedReports.splice(index, 1);
+    } else if (index >= 0) unsavedReports[index] = updated;
+    else {
+      feedbackRequests.set(report.id, '浏览器无法保存点评，请重试。');
+      return;
+    }
+    if (latest?.id === report.id) latest = updated;
+    refreshHistory();
+    feedbackRequests.delete(report.id);
   } catch {
-    status.textContent = '暂时无法生成 AI 点评，可以继续查看上方的参考答案。';
+    feedbackRequests.set(report.id, '暂时无法生成 AI 点评，可以继续查看报告里的参考答案。');
   } finally {
     clearTimeout(timer);
-    control.disabled = success;
+    if (feedbackRequests.get(report.id) === '正在生成点评…') feedbackRequests.delete(report.id);
+    refreshPanel();
   }
 }
 
@@ -601,11 +639,6 @@ function updateWrittenExercise() {
     ${evaluated ? `<section class="written-reference" aria-labelledby="reference-title">
       <h2 id="reference-title" tabindex="-1">参考答案</h2>
       <p class="preserve-lines">${escapeHtml(question.reference)}</p>${selfReview(question.checklist)}
-      <div class="ai-feedback">
-        <p>点击后会把本题和你的回答发送给 AI 服务生成点评。请勿在回答中填写个人隐私。</p>
-        ${button('request-feedback', '生成 AI 点评', 'secondary')}
-        <p class="preserve-lines" role="status"></p>
-      </div>
     </section>` : ''}`;
   document.getElementById('answer').innerHTML = evaluated
     ? button('show-reference', '查看参考答案 ↓', 'text reference-jump')
@@ -858,6 +891,7 @@ function finish(reason) {
   const heading = app.querySelector('h1');
   heading.tabIndex = -1;
   heading.focus({ preventScroll: true });
+  void requestFeedback(latest);
 }
 window.addEventListener('storage', event => {
   if (session && (event.key === null || (event.key === 'neuron-gym:draft:' + session.id && event.newValue === null))) {
@@ -963,7 +997,7 @@ app.addEventListener('click', event => {
       if (projects.length) start({ mode: 'random', duration: 0, format: 'written', module: projects[0], projects: [...projects] });
       return;
     }
-    case 'request-feedback': requestFeedback(control); return;
+    case 'request-feedback': requestFeedback(latest); return;
     case 'show-reference': {
       const heading = document.getElementById('reference-title');
       const pane = app.querySelector('.question');
