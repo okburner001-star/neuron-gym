@@ -259,3 +259,6 @@ dialog::backdrop { background: #20203062; }
 .assessment-field { display: grid; gap: 4px; margin-top: 9px; font-size: .88rem; }
 .assessment-field select { min-height: 44px; width: 100%; font: inherit; color: var(--ink); background: white; border: 1px solid #d5d5df; border-radius: 9px; padding-inline: 8px; }
 .assessment-save { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.module-copy .module-principle, .intro .module-principle { display: block; margin-top: 4px; font-size: .73rem; }
+.assessment-intro .button { margin-top: 14px; }
+.assessment-comments > p { margin-top: 9px; }

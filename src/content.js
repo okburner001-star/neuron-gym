@@ -7,6 +7,15 @@ export const modules = [
   ['表达能力', '结构排序与核心表达', 'articulation', 'rose'],
 ];
 
+export const trainingPrinciples = {
+  memory: '暂存并更新数字，练习工作记忆中的保持与操作。',
+  precision: '在干扰中查找差异，练习选择性注意和错误监控。',
+  abstraction: '提取共同特征与主干，练习把复杂信息压缩成规则。',
+  reasoning: '把结论和证据对应起来，练习推导与检验假设。',
+  decision: '比较约束、收益和代价，练习权衡与调整方案。',
+  articulation: '按听众组织信息与措辞，练习表达的连贯性。',
+};
+
 export const moduleInfo = Object.fromEntries(modules.map(entry => [entry[2], entry]));
 
 export const operations = {

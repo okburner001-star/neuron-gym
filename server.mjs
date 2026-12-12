@@ -11,6 +11,7 @@ const pages = new Map([
   ['/src/objective.js', ['src/objective.js', 'text/javascript']],
   ['/src/written.js', ['src/written.js', 'text/javascript']],
   ['/src/scoring.js', ['src/scoring.js', 'text/javascript']],
+  ['/src/assessment.js', ['src/assessment.js', 'text/javascript']],
   ['/src/training.js', ['src/training.js', 'text/javascript']],
   ['/src/content.js', ['src/content.js', 'text/javascript']],
   ['/src/styles.css', ['src/styles.css', 'text/css']],
