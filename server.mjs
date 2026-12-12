@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 
 const pages = new Map([
   ['/', ['index.html', 'text/html']],
+  ['/src/analytics.js', ['src/analytics.js', 'text/javascript']],
   ['/src/app.js', ['src/app.js', 'text/javascript']],
   ['/src/profile.js', ['src/profile.js', 'text/javascript']],
   ['/src/session.js', ['src/session.js', 'text/javascript']],

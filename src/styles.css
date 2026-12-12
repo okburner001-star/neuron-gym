@@ -292,3 +292,12 @@ dialog::backdrop { background: #20203062; }
   .written-workout { position: fixed; top: var(--writing-top, 0px); inset-inline: 0; }
   .written-answer { font-size: max(16px, 1rem); }
 }
+
+.analytics-filters { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-block: 12px; }
+.analytics-filters select { font: inherit; min-height: 36px; }
+.training-analysis h3 { margin-top: 16px; }
+.analytics-trend, .analytics-mistakes { padding: 0; list-style: none; }
+.analytics-trend { max-height: 18rem; overflow: auto; }
+.analytics-trend li { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr) auto 3.2rem; align-items: center; gap: 7px; padding: 5px 0; font-size: .82rem; }
+.analytics-trend li small { grid-column: 4; text-align: right; }
+.analytics-mistakes li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; border-top: 1px solid var(--line); }

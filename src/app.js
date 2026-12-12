@@ -1,3 +1,4 @@
+import { analyzeTraining } from './analytics.js';
 import { applications, choiceModes, durationOptions, durations, modes, moduleInfo, modules, moduleTypes, operations, questionTypes, recall, settingsKey, specialtyNotes, trainingPrinciples } from './content.js';
 import { assessmentLength, assessmentSize, baselineLength, baselineVersion, assessmentQuestionSettings, assessmentResults, assessmentVersion } from './assessment.js';
 import { writtenBank, writtenContext, writtenModuleAt, writtenReference } from './written.js';
@@ -256,6 +257,36 @@ const assessmentNames = {
   articulation: '语言组织与表达',
 };
 
+let analyticsModule = 'memory';
+let analyticsDays = 7;
+
+function trainingAnalysis() {
+  const data = analyzeTraining(history, analyticsModule, analyticsDays);
+  const label = new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric' });
+  return `<section class="card training-analysis" aria-labelledby="analytics-title">
+    <h2 id="analytics-title">训练分析</h2>
+    <div class="analytics-filters">
+      <label>训练模块 <select id="analytics-module">${modules.map(([name, , id]) =>
+        `<option value="${id}" ${id === analyticsModule ? 'selected' : ''}>${name}</option>`).join('')}</select></label>
+      <label>时间范围 <select id="analytics-days">${[7, 30].map(days =>
+        `<option value="${days}" ${days === analyticsDays ? 'selected' : ''}>近 ${days} 天</option>`).join('')}</select></label>
+    </div>
+    <p>练习 ${data.activeDays} 天 · ${data.sessions} 场 · 作答 ${data.answers} 题</p>
+    <h3>每日客观题正确率</h3>
+    <p>按已提交的客观题计算。每天同时显示答对数和题数，方便判断波动是否来自题量较少。</p>
+    ${data.answers ? `<ul class="analytics-trend">${data.buckets.map(day => {
+      const rate = day.scored ? Math.round(day.correct * 100 / day.scored) : null;
+      const date = label.format(day.date);
+      return `<li><span>${date}</span>${rate === null ? '<span>—</span>' :
+        `<progress max="100" value="${rate}" aria-label="${date} 正确率"></progress><span>${rate}% · ${day.correct}/${day.scored}</span>`}<small>${day.answers ? day.answers + ' 题' : '未练习'}</small></li>`;
+    }).join('')}</ul>` : '<p>这段时间还没有这个模块的作答记录。</p>'}
+    <h3>错题题型</h3>
+    ${data.mistakes.length ? `<ul class="analytics-mistakes">${data.mistakes.map(item =>
+      `<li><span>${moduleTypes[analyticsModule][item.type][0]} · 答错 ${item.wrong}/${item.total} 题</span>
+      ${button('report:' + item.reportIndex, '查看最近错题报告', 'text')}</li>`).join('')}</ul>` : '<p>这段时间还没有可归类的错题。</p>'}
+  </section>`;
+}
+
 function progress() {
   const scores = moduleScores(history);
   const { baseline, dimensions } = abilityProfile(history);
@@ -298,6 +329,7 @@ function progress() {
       </section>`;
     }).join('')}</div>
   </section>
+  ${trainingAnalysis()}
   ${assessmentHistory(baselineVersion)}
   ${assessmentHistory()}
   ${trainingHistory()}`;
@@ -965,6 +997,14 @@ app.addEventListener('submit', event => {
   status.textContent = `自评已保存 · ${Math.round(score * 10) / 10}/10`;
 });
 app.addEventListener('change', event => {
+  const { id, value } = event.target;
+  if (id === 'analytics-module' || id === 'analytics-days') {
+    if (id === 'analytics-module') analyticsModule = value;
+    else analyticsDays = Number(value);
+    app.querySelector('.training-analysis').outerHTML = trainingAnalysis();
+    document.getElementById(id).focus();
+    return;
+  }
   if (event.target.dataset.pref) {
     preferences = { ...preferences, [event.target.dataset.pref]: event.target.checked };
     savePreference('preferences', preferences);
