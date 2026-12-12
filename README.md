@@ -58,3 +58,20 @@ Cloudflare 从仓库根目录构建并使用 Wrangler 部署，以加载 Worker 
 - `AI_PROVIDER=cloudflare` 使用 Cloudflare AI 绑定，`AI_MODEL` 设定模型。
 - `AI_PROVIDER=compatible` 使用支持 Chat Completions 的端点。设置 `AI_MODEL`、`AI_ENDPOINT` 完整 HTTPS 地址，并用 Cloudflare Secret 设置 `AI_API_KEY`。
 - `AI_PROVIDER=off` 关闭点评服务。限流、超时或服务异常时，照常交题并查看内置参考答案。
+
+## Phase 6 · 维护文字题库
+
+在项目维护端运行下列命令。导入为追加操作，既有题目 ID 保持稳定。JSON 使用对象数组，CSV 使用同名表头。
+
+```text
+id,module,difficulty,domain,title,context,prompt,reference,checklist
+```
+
+模块取 `abstraction`、`reasoning`、`decision` 或 `articulation`。难度用 2 或 3。JSON 的 checklist 是字符串数组，CSV 用竖线分隔自评要点。含逗号或换行的 CSV 单元格使用双引号。
+
+1. `npm run questions -- import batch.csv` 校验并生成草稿 ID。
+2. `npm run questions -- review 草稿ID` 查看题面、答案和自评要点，人工审阅后运行 `npm run questions -- approve 草稿ID`。
+3. `npm run questions -- publish 草稿ID` 将该批加入当前题库。提交生成的版本文件，运行测试和构建。部署后浏览器与 AI Worker 使用同一份题库。
+4. `npm run questions -- list` 查询版本。使用 `npm run questions -- rollback 版本ID` 恢复已存版本，或以 `builtin` 恢复内置题库。正式站点会在下一次部署时应用回滚。
+
+草稿和人工审核标记保存在本机。发布快照纳入 Git。训练报告中的题目、回答和参考答案随原报告保留。

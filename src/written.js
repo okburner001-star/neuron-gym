@@ -1,9 +1,11 @@
 import { leastRecentlySeen } from './content.js';
 
-export const writtenVersion = 'written.4';
+import { activeRelease, releases } from './written-release.js';
+
+export const writtenVersion = activeRelease === 'builtin' ? 'written.4' : 'written.4+' + activeRelease;
 
 // Each case provides a scenario, a comparison answer, and points for self-review.
-export const writtenBank = {
+export const builtinWrittenBank = {
   abstraction: [
     ['brand', 2, '商业', '来的人多了，为什么没多卖几件？', '过去三个月，一家服装品牌的粉丝多了 40%，网站访问量多了 60%，销售额只多了 5%。新访客大多在 18 到 24 岁之间，以前买得最多的是 30 到 45 岁的人。这段时间商品涨价 15%，老顾客再次购买的比例基本没变。\n\n如果你只有三句话向店主汇报，你会怎么说？说清哪两个数字最值得放在一起看，再提一个需要查证的原因。', "过去三个月，品牌粉丝增加 40%、网站访问量增加 60%，销售额却只增加 5%，流量增长没有转化成同等幅度的销售增长。新增访客多为 18–24 岁，与原来以 30–45 岁为主的买家不同，同期商品还提价 15%。我会按年龄、新老客及引流渠道比较下单率，验证年轻访客是否转化偏低，再决定要不要扩大曝光。", ['抓住流量与销售的落差', '保留客群和价格两个背景', '将转化解释表述为假设']],
     ['library', 2, '生活服务', '图书馆延长开放', '图书馆周末晚关门两小时。四周下来，周末来的人多了 25%，工作日人数和借书量都没变。多出来的人主要是在考试周来的。\n\n给馆长写两句话。一句说你看到了什么，一句说你还想弄清什么。', "闭馆推迟后，周末到访人数增加 25%，新增到访集中在考试周；工作日到访和整体借书量基本不变。我们还无法判断增长有多少来自延时开放、有多少来自考试周，可补看考试周以外的同类周末数据。", ['区分到访量与借书量', '提到考试周这个时间因素', '明确一个未知问题']],
@@ -82,6 +84,15 @@ const caseContext = {
   risk: '一家线上票务平台准备启用新的付款页面。你要向负责场馆和观众服务的同事说明上线风险。',
   brief: '你的公司为小店提供库存软件。团队试点了批量入库功能，现在要向管理层汇报是否值得推广。',
 };
+const published = releases[activeRelease] ?? [];
+export const writtenBank = Object.fromEntries(Object.entries(builtinWrittenBank).map(([module, rows]) => [
+  module,
+  [...rows, ...published.filter(item => item.module === module).map(
+    ({ id, difficulty, domain, title, prompt, reference, checklist }) =>
+      [id, difficulty, domain, title, prompt, reference, checklist],
+  )],
+]));
+const publishedContexts = new Map(published.map(item => [item.id, item.context]));
 export const writtenProjects = Object.keys(writtenBank);
 
 export function writtenModuleAt(projects, position) {
@@ -91,7 +102,7 @@ export function writtenModuleAt(projects, position) {
 export function writtenContext(answer) {
   if (answer.context) return answer.context;
   const id = answer.id?.replace(/^written-/, '');
-  return Object.hasOwn(caseContext, id) ? caseContext[id] : '';
+  return publishedContexts.get(id) ?? (Object.hasOwn(caseContext, id) ? caseContext[id] : '');
 }
 
 export function writtenQuestion(module, difficulty, draw, attempts, previous) {

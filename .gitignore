@@ -4,3 +4,5 @@ node_modules/
 *.log
 .data/
 dist/
+
+.question-drafts/
