@@ -1,6 +1,6 @@
 import { modules, moduleTypes, settingsFor } from './content.js';
 import { objectiveQuestion } from './objective.js';
-import { writtenBank, writtenProjects, writtenQuestion, writtenWindow } from './written.js';
+import { writtenBank, writtenProjects, writtenQuestion } from './written.js';
 import { memoryQuestion } from './questions.js';
 export { summarize } from './scoring.js';
 
@@ -22,17 +22,8 @@ export function makeQuestion(settings, history = [], previous, random = Math.ran
   const difficulty = settings.mode === 'random' ? between(2, 3) : settings.mode === 'intensive' ? 3 : 2;
   if (settings.format === 'written') {
     if (!Object.hasOwn(writtenBank, module)) return null;
-    const seen = [];
-    const windowSize = writtenWindow(module, difficulty);
-    for (let index = history.length - 1; index >= 0 && seen.length < windowSize; index--) {
-      const report = history[index];
-      if (report.format === 'written' || report.format === 'mixed') {
-        const matching = report.attempts.filter(answer =>
-          (answer.module ?? report.module) === module && answer.difficulty === difficulty);
-        seen.unshift(...matching.slice(-(windowSize - seen.length)));
-      }
-    }
-    return writtenQuestion(module, difficulty, between, seen, previous);
+    const seen = recentAnswers(history, module, answer => answer.rule === 'written.1');
+    return writtenQuestion(module, settings.mode === 'random' ? null : difficulty, between, seen, previous);
   }
   const catalog = Object.hasOwn(moduleTypes, module) ? moduleTypes[module] : {};
   const types = [...new Set(settings.types.filter(type => Object.hasOwn(catalog, type)))];
@@ -50,15 +41,23 @@ export function makeQuestion(settings, history = [], previous, random = Math.ran
     type,
     ...attempts.filter(answer => answer.type === type && !answer.correct).map(() => type),
   ]);
-  let question;
-  for (let retries = 0; retries < 5; retries++) {
+  const recent = recentAnswers(history, module, answer => answer.rule !== 'written.1');
+  const expressions = new Set(recent.slice(-12).map(answer => answer.expression));
+  let fallback;
+  for (let retries = 0; retries < 12; retries++) {
     const type = pool[between(0, pool.length - 1)];
-    question = module === 'memory'
+    const question = module === 'memory'
       ? memoryQuestion(type, difficulty, types, between)
-      : objectiveQuestion(type, difficulty, between, previous);
-    if (question.expression !== previous) break;
+      : objectiveQuestion(type, difficulty, between, previous, recent);
+    if (!expressions.has(question.expression) && question.expression !== previous) return question;
+    if (!fallback || fallback.expression === previous) fallback = question;
   }
-  return question;
+  return fallback;
+}
+
+function recentAnswers(history, module, matches) {
+  return history.flatMap(report => report.attempts.filter(answer =>
+    (answer.module ?? report.module ?? 'memory') === module && matches(answer)));
 }
 
 export function clock(seconds) {

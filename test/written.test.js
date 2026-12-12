@@ -86,3 +86,16 @@ test('cases submitted in a mixed session count toward rotation for each individu
   const next = makeQuestion(settings, history, undefined, () => 0);
   assert.notEqual(next.id, first.id);
 });
+
+test('random writing uses all twelve cases before reuse, ignoring objective answers', () => {
+  const settings = { module: 'abstraction', mode: 'random', format: 'written' };
+  const history = [{ attempts: [{ module: 'abstraction', correct: true, difficulty: 2 }] }];
+  const ids = [];
+  for (let i = 0; i < 13; i++) {
+    const question = makeQuestion(settings, history, undefined, () => 0);
+    ids.push(question.id);
+    history[0].attempts.push(scoreAnswer(question, '测试', 1));
+  }
+  assert.equal(new Set(ids.slice(0, 12)).size, 12);
+  assert.equal(ids[12], ids[0]);
+});

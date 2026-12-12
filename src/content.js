@@ -86,3 +86,9 @@ export function settingsFor(module) {
 export function settingsKey(module) {
   return module === 'memory' ? 'settings' : 'settings:' + module;
 }
+
+export function leastRecentlySeen(entries, attempts, key) {
+  const last = new Map(attempts.map((answer, index) => [answer.id, index]));
+  const oldest = Math.min(...entries.map(entry => last.get(key(entry)) ?? -1));
+  return entries.filter(entry => (last.get(key(entry)) ?? -1) === oldest);
+}

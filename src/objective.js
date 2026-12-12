@@ -1,3 +1,4 @@
+import { leastRecentlySeen } from './content.js';
 import { bank, bankVersion } from './bank.js';
 
 const generatedVersion = 'templates.2';
@@ -102,12 +103,13 @@ function shuffle(choices, draw) {
   return choices;
 }
 
-export function objectiveQuestion(type, difficulty, draw, previous) {
+export function objectiveQuestion(type, difficulty, draw, previous, attempts = []) {
   const entries = bank[type];
   let item;
   if (entries) {
     const eligible = entries.filter(entry => entry[1] === difficulty && entry[2] !== previous);
-    const [id, , expression, answer, distractors, explanation] = eligible[draw(0, eligible.length - 1)];
+    const pool = leastRecentlySeen(eligible, attempts, entry => entry[0]);
+    const [id, , expression, answer, distractors, explanation] = pool[draw(0, pool.length - 1)];
     item = { id, expression, answer, distractors, explanation, contentVersion: bankVersion };
   } else {
     item = { id: type, contentVersion: generatedVersion, ...generators[type](difficulty === 3, draw) };

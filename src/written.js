@@ -1,3 +1,5 @@
+import { leastRecentlySeen } from './content.js';
+
 export const writtenVersion = 'written.4';
 
 // Each case provides a scenario, a comparison answer, and points for self-review.
@@ -92,18 +94,12 @@ export function writtenContext(answer) {
   return Object.hasOwn(caseContext, id) ? caseContext[id] : '';
 }
 
-export function writtenWindow(module, difficulty) {
-  return writtenBank[module].filter(entry => entry[1] === difficulty).length - 1;
-}
-
 export function writtenQuestion(module, difficulty, draw, attempts, previous) {
-  const cases = writtenBank[module].filter(entry => entry[1] === difficulty);
-  const recent = new Set(attempts.map(answer => answer.id));
-  const fresh = cases.filter(entry => !recent.has('written-' + entry[0]) && entry[4] !== previous);
-  const pool = fresh.length ? fresh : cases.filter(entry => entry[4] !== previous);
-  const [id, , domain, title, expression, reference, checklist] = pool[draw(0, pool.length - 1)];
+  const cases = writtenBank[module].filter(entry => (difficulty === null || entry[1] === difficulty) && entry[4] !== previous);
+  const pool = leastRecentlySeen(cases, attempts, entry => 'written-' + entry[0]);
+  const [id, tier, domain, title, expression, reference, checklist] = pool[draw(0, pool.length - 1)];
   return {
-    id: 'written-' + id, type: 'written', module, difficulty, domain, title, expression, reference, checklist,
+    id: 'written-' + id, type: 'written', module, difficulty: tier, domain, title, expression, reference, checklist,
     context: writtenContext({ id }),
     rule: 'written.1', contentVersion: writtenVersion,
   };
