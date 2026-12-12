@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { bank, bankVersion } from '../src/bank.js';
 import { moduleTypes, settingsFor } from '../src/content.js';
-import { answerInput, answerLabel, scoreAnswer } from '../src/scoring.js';
+import { answerInput, answerLabel, moduleScores, scoreAnswer } from '../src/scoring.js';
 import { makeQuestion } from '../src/training.js';
 
 test('every configured topic generates a reproducible question in both difficulty tiers', () => {
@@ -78,4 +78,22 @@ test('scoring snapshots keep version, displayed answer, and timing for later rev
     ...question, input: 9, correct: false, seconds: 0.75,
   });
   assert.equal(scoreAnswer({ ...question, rule: 'integer.99' }, '-20', 0.75), null);
+});
+
+test('personal scores combine legacy and recent objective answers without scoring writing', () => {
+  const scores = moduleScores([
+    { attempts: [{ type: 'add', correct: true }, { type: 'add', correct: false }] },
+    { module: 'precision', attempts: [{ type: 'check', correct: true }] },
+    { module: 'reasoning', format: 'written', attempts: [
+      { module: 'reasoning', rule: 'written.1' },
+      { module: 'decision', rule: 'written.1' },
+    ] },
+  ]);
+  assert.equal(scores.memory.accuracy, 50);
+  assert.deepEqual(scores.memory.topics, [['add', { total: 2, correct: 1, accuracy: 50 }]]);
+  assert.equal(scores.precision.accuracy, 100);
+  assert.equal(scores.reasoning.accuracy, null);
+  assert.equal(scores.reasoning.written, 1);
+  assert.equal(scores.decision.written, 1);
+  assert.equal(scores.articulation.accuracy, null);
 });

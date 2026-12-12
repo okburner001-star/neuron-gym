@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { scoreAnswer, summarize, writtenLimit } from '../src/scoring.js';
 import { makeQuestion } from '../src/training.js';
-import { writtenBank, writtenReference, writtenVersion } from '../src/written.js';
+import { writtenBank, writtenContext, writtenModuleAt, writtenReference, writtenVersion } from '../src/written.js';
 
 test('written bank spans four skill modules, six required subjects, and 48 unique cases', () => {
   const cases = Object.values(writtenBank).flat();
@@ -65,4 +65,24 @@ test('reports use the expanded example only when the original prompt still match
   assert.match(sample, /€10,000[\s\S]+€8,750/);
   assert.equal(writtenReference({ ...archived, expression: '修改过的题目' }, 'decision'), archived.reference);
   assert.equal(writtenReference(archived, 'memory'), archived.reference);
+});
+
+test('mixed writing rotates selected modules and keeps prompt context on the case', () => {
+  const selected = ['decision', 'abstraction'];
+  assert.deepEqual([0, 1, 2, 3].map(index => writtenModuleAt(selected, index)),
+    ['decision', 'abstraction', 'decision', 'abstraction']);
+  const question = makeQuestion({ module: 'decision', mode: 'intensive', format: 'written' },
+    [], undefined, () => 0.51);
+  assert.equal(question.id, 'written-pilot');
+  assert.match(question.context, /商户开户流程/);
+  assert.equal(writtenContext({ id: question.id }), question.context);
+});
+
+test('cases submitted in a mixed session count toward rotation for each individual module', () => {
+  const settings = { module: 'abstraction', mode: 'normal', format: 'written' };
+  const first = makeQuestion(settings, [], undefined, () => 0);
+  const history = [{ module: 'decision', format: 'written', projects: ['decision', 'abstraction'],
+    attempts: [scoreAnswer(first, '测试', 1)] }];
+  const next = makeQuestion(settings, history, undefined, () => 0);
+  assert.notEqual(next.id, first.id);
 });

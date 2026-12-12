@@ -1,5 +1,7 @@
 import { durationOptions, modes, moduleTypes, settingsFor, settingsKey } from './content.js';
 
+import { writtenProjects } from './written.js';
+
 const prefix = 'neuron-gym:';
 const reportPrefix = prefix + 'report:';
 const legacyHistory = prefix + 'history';
@@ -36,6 +38,11 @@ export function readModuleSettings(module) {
     mode: Object.hasOwn(modes, saved.mode) ? saved.mode : defaults.mode,
     duration: durationOptions.includes(saved.duration) ? saved.duration : defaults.duration,
   };
+}
+
+export function readWrittenProjects() {
+  const saved = read(prefix + 'written-projects', writtenProjects);
+  return Array.isArray(saved) ? writtenProjects.filter(module => saved.includes(module)) : [...writtenProjects];
 }
 
 export function readLocalData() {

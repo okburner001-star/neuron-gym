@@ -1,4 +1,4 @@
-export const writtenVersion = 'written.2';
+export const writtenVersion = 'written.3';
 
 // Each case provides a scenario, a comparison answer, and points for self-review.
 export const writtenBank = {
@@ -60,6 +60,38 @@ export const writtenBank = {
   ],
 };
 
+const caseContext = {
+  delivery: '你在一家同城生鲜配送平台做运营。团队刚给买菜订单上线了实时位置追踪。',
+  launch: '一家协作文档公司推出了面向小团队的项目计划模板。下载免费，付费版提供团队权限和自动提醒。',
+  regions: '一家连锁维修服务商在三个城市试行线上预约，希望减少客户到店后的等待。',
+  retention: '一家记账 App 公司重做了首次设置流程，想让新用户更快记下第一笔支出。',
+  service: '一家家电维修平台想了解上门服务质量。旧问卷靠电话访问，新问卷只发给能打开 App 的用户。',
+  queue: '你在市政服务大厅观察周间办事窗口。办理内容和窗口人员配置在各天基本相同。',
+  homepage: '一家在线课程公司改了首页报名按钮的颜色。团队想知道颜色是否让更多访客点击报名。',
+  tickets: '一家云盘公司上线了账户自助帮助中心，想让用户自己解决找回文件和登录等常见问题。',
+  subscription: '一家订阅制生鲜配送公司用首单折扣拉新。团队想知道折扣吸引来的顾客会不会继续下单。',
+  energy: '你负责一座购物中心的运营。商场把公共区域的灯具更换为节能灯，财务想核对节电成效。',
+  workflow: '一家报销软件公司试行新版费用申请流程。新版会提前校验缺失的发票和费用归属。',
+  channels: '一家卖居家办公用品的网店有两周的新客广告预算，正在比较搜索广告与社交平台广告。',
+  supplier: '一家小家电品牌要采购配件。其中一批部件必须赶在新品交付前到厂，否则整条装配线会等待。',
+  support: '你负责一家电商软件公司的技术支持团队。客户通过公司的结账工具收款，你可以分配本周工程工时。',
+  pilot: '你在一家做商户收款工具的软件公司。公司正试点新版商户开户流程，店主需要上传经营资料，审核通过后才能收款。',
+  disagreement: '你和同事经营一家小型家居网店，正在讨论下个月的广告预算。',
+  risk: '一家线上票务平台准备启用新的付款页面。你要向负责场馆和观众服务的同事说明上线风险。',
+  brief: '你的公司为小店提供库存软件。团队试点了批量入库功能，现在要向管理层汇报是否值得推广。',
+};
+export const writtenProjects = Object.keys(writtenBank);
+
+export function writtenModuleAt(projects, position) {
+  return projects[position % projects.length];
+}
+
+export function writtenContext(answer) {
+  if (answer.context) return answer.context;
+  const id = answer.id?.replace(/^written-/, '');
+  return Object.hasOwn(caseContext, id) ? caseContext[id] : '';
+}
+
 export function writtenWindow(module, difficulty) {
   return writtenBank[module].filter(entry => entry[1] === difficulty).length - 1;
 }
@@ -71,7 +103,8 @@ export function writtenQuestion(module, difficulty, draw, attempts, previous) {
   const pool = fresh.length ? fresh : cases.filter(entry => entry[4] !== previous);
   const [id, , domain, title, expression, reference, checklist] = pool[draw(0, pool.length - 1)];
   return {
-    id: 'written-' + id, type: 'written', difficulty, domain, title, expression, reference, checklist,
+    id: 'written-' + id, type: 'written', module, difficulty, domain, title, expression, reference, checklist,
+    context: writtenContext({ id }),
     rule: 'written.1', contentVersion: writtenVersion,
   };
 }

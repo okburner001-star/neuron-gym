@@ -198,7 +198,6 @@ dialog::backdrop { background: #20203062; }
 .choice-pad b { flex: none; color: var(--accent); }
 .choice-pad span { flex: 1; min-width: 0; max-height: 100%; overflow: auto; overflow-wrap: anywhere; }
 .choice-pad button[aria-pressed=true] { border-color: #75a8ee; background: #eaf2ff; color: #004891; }
-.written-links { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .written-workout {
   height: var(--writing-viewport, 100svh);
   grid-template-rows: auto minmax(0, 1fr) 24px minmax(56px, .75fr) 0 var(--action-size);
@@ -223,3 +222,28 @@ dialog::backdrop { background: #20203062; }
 .self-review { margin-top: 12px; color: var(--muted); font-size: .86rem; }
 .self-review summary { font-weight: 600; cursor: pointer; }
 .self-review ul { padding-left: 1.3em; margin: 4px 0 0; }
+.training-section { margin: 20px 0 24px; }
+.training-section > h2, .training-section > h3 { margin: 0 0 8px; }
+.training-section > p { margin: 0 0 10px; font-size: .88rem; }
+.module[aria-pressed=true] { border-color: #75a8ee; background: #eaf2ff; }
+.module[aria-pressed=false] .tag { background: #f2f2f7; color: var(--muted); }
+.training-start { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.written-reference { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }
+.written-reference h2 { font-size: 1rem; margin-bottom: 6px; }
+.written-context .case-context, .written-review .case-context { color: var(--muted); margin-bottom: 7px; }
+.reference-jump { height: 24px; font-size: .78rem; }
+
+.score-card { min-width: 0; border: 1px solid var(--line); border-radius: 15px; background: var(--paper); }
+.score-card > .module { border: 0; background: transparent; }
+.score-card h3 { margin: 0; font-size: .96rem; }
+.module-score { flex: none; font-size: 1.27rem; font-variant-numeric: tabular-nums; }
+.module-score small { font-size: .71rem; }
+.topic-scores { padding: 0 12px 9px; color: var(--muted); font-size: .8rem; }
+.topic-scores ul { padding: 0; margin: 6px 0 0; list-style: none; }
+.topic-scores li { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; }
+.topic-scores summary, .history-fold summary { cursor: pointer; }
+.history-fold { max-width: 640px; padding-block: 11px; }
+.history-fold > summary { color: var(--muted); font-size: .88rem; font-weight: 650; }
+.history-fold > summary small { margin-left: 8px; font-weight: 500; }
+.history-fold button { font-size: .87rem; padding: 7px 0; }
+.history-fold .icon { width: 31px; height: 31px; border-radius: 9px; font-size: 17px; }

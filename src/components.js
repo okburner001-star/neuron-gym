@@ -12,7 +12,7 @@ export const brand =
   '<div class="brand"><span class="brand-mark" aria-hidden="true">✦</span><div><strong>Neuron Gym</strong><small>神经元激活训练</small></div></div>';
 
 const tabs = [
-  ['home', '首页'], ['free', '自由训练'], ['progress', '训练记录'], ['preferences', '偏好设置'],
+  ['home', '首页'], ['free', '自由训练'], ['progress', '个人中心'], ['preferences', '偏好设置'],
 ];
 const activeTab = { settings: 'free', report: 'progress' };
 export function navigation(screen) {

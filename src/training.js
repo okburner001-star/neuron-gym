@@ -14,8 +14,9 @@ export function makeQuestion(settings, history = [], previous, random = Math.ran
     const windowSize = writtenWindow(module, difficulty);
     for (let index = history.length - 1; index >= 0 && seen.length < windowSize; index--) {
       const report = history[index];
-      if (report.module === module && report.format === 'written') {
-        const matching = report.attempts.filter(answer => answer.difficulty === difficulty);
+      if (report.format === 'written') {
+        const matching = report.attempts.filter(answer =>
+          (answer.module ?? report.module) === module && answer.difficulty === difficulty);
         seen.unshift(...matching.slice(-(windowSize - seen.length)));
       }
     }
