@@ -1,8 +1,20 @@
-import { moduleTypes } from './content.js';
+import { modules, moduleTypes, settingsFor } from './content.js';
 import { objectiveQuestion } from './objective.js';
-import { writtenBank, writtenQuestion, writtenWindow } from './written.js';
+import { writtenBank, writtenProjects, writtenQuestion, writtenWindow } from './written.js';
 import { memoryQuestion } from './questions.js';
 export { summarize } from './scoring.js';
+
+export const homeProjects = [
+  ...modules.map(([, , module]) => ({ id: module, module, format: 'objective' })),
+  ...writtenProjects.map(module => ({ id: 'text-' + module, module, format: 'written' })),
+];
+
+export function homeQuestionSettings(selection, position, mode = 'random') {
+  const available = homeProjects.filter(project => selection.includes(project.id));
+  if (!available.length) return null;
+  const { module, format } = available[position % available.length];
+  return { ...settingsFor(module), mode, module, format };
+}
 
 export function makeQuestion(settings, history = [], previous, random = Math.random) {
   const module = settings.module ?? 'memory';
@@ -14,7 +26,7 @@ export function makeQuestion(settings, history = [], previous, random = Math.ran
     const windowSize = writtenWindow(module, difficulty);
     for (let index = history.length - 1; index >= 0 && seen.length < windowSize; index--) {
       const report = history[index];
-      if (report.format === 'written') {
+      if (report.format === 'written' || report.format === 'mixed') {
         const matching = report.attempts.filter(answer =>
           (answer.module ?? report.module) === module && answer.difficulty === difficulty);
         seen.unshift(...matching.slice(-(windowSize - seen.length)));
@@ -29,9 +41,9 @@ export function makeQuestion(settings, history = [], previous, random = Math.ran
   if (settings.mode === 'intensive') {
     for (let index = history.length - 1; index >= 0 && attempts.length < 30; index--) {
       const report = history[index];
-      if ((report.module ?? 'memory') === module && report.format !== 'written') {
-        attempts.push(...report.attempts.slice(-(30 - attempts.length)));
-      }
+      const matching = report.attempts.filter(answer =>
+        (answer.module ?? report.module ?? 'memory') === module && answer.rule !== 'written.1');
+      attempts.push(...matching.slice(-(30 - attempts.length)));
     }
   }
   const pool = types.flatMap(type => [

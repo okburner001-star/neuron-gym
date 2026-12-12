@@ -1,6 +1,6 @@
 import { durationOptions, modes, moduleTypes, settingsFor, settingsKey } from './content.js';
 
-import { writtenProjects } from './written.js';
+import { homeProjects } from './training.js';
 
 const prefix = 'neuron-gym:';
 const reportPrefix = prefix + 'report:';
@@ -40,9 +40,12 @@ export function readModuleSettings(module) {
   };
 }
 
-export function readWrittenProjects() {
-  const saved = read(prefix + 'written-projects', writtenProjects);
-  return Array.isArray(saved) ? writtenProjects.filter(module => saved.includes(module)) : [...writtenProjects];
+export function readHomeProjects() {
+  const saved = read(prefix + 'home-projects', null);
+  const legacy = read(prefix + 'written-projects', null);
+  return homeProjects.filter(({ id, module, format }) => Array.isArray(saved) ? saved.includes(id)
+    : !Array.isArray(legacy) || format === 'objective' || legacy.includes(module))
+    .map(project => project.id);
 }
 
 export function readLocalData() {

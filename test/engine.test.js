@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { bank, bankVersion } from '../src/bank.js';
 import { moduleTypes, settingsFor } from '../src/content.js';
 import { answerInput, answerLabel, moduleScores, scoreAnswer, selfAssessmentScore } from '../src/scoring.js';
-import { makeQuestion } from '../src/training.js';
+import { homeProjects, homeQuestionSettings, makeQuestion } from '../src/training.js';
 
 test('every configured topic generates a reproducible question in both difficulty tiers', () => {
   for (const [module, topics] of Object.entries(moduleTypes)) {
@@ -117,4 +117,16 @@ test('the ten-point assessment counts only complete self-ratings and retains bot
   assert.equal(scores.decision.selfCount, 1);
   assert.equal(scores.decision.score, 6.1);
   assert.equal(scores.memory.score, null);
+});
+
+test('home training rotates only the selected objective and written entries', () => {
+  assert.equal(new Set(homeProjects.map(project => project.id)).size, 10);
+  assert.equal(homeQuestionSettings([], 0), null);
+  const chosen = ['precision', 'reasoning', 'text-reasoning'];
+  const settings = [0, 1, 2, 3].map(index => homeQuestionSettings(chosen, index));
+  assert.deepEqual(settings.map(item => [item.module, item.format]), [
+    ['precision', 'objective'], ['reasoning', 'objective'], ['reasoning', 'written'], ['precision', 'objective'],
+  ]);
+  assert.equal(makeQuestion(settings[2], [], undefined, () => 0).rule, 'written.1');
+  assert.equal(makeQuestion(settings[1], [], undefined, () => 0).rule, 'choice.1');
 });
