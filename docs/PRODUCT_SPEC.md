@@ -117,7 +117,7 @@ LLM API 必须放在最后一个开发阶段接入。前期所有客观题训练
 - 保持对优势能力的训练。
 - 支持不同训练时长。
 
-### Free Training
+### 专项训练
 
 用户可以独立进入任意训练模块及其子项目，例如只进行口算训练。
 
@@ -135,7 +135,7 @@ LLM API 必须放在最后一个开发阶段接入。前期所有客观题训练
 - 支持计时训练和无限自由刷题。
 - 随时退出并保存训练记录。
 
-综合训练和自由训练共享用户数据。
+综合训练和专项训练共享用户数据。
 
 ## 6. 个性化系统
 
@@ -247,7 +247,7 @@ Minimal / Clean / Tactile / Playful / Focused
 - Onboarding
 - Baseline Assessment
 - Daily Training
-- Free Training
+- 专项训练
 - Exercise Selection
 - Training Settings
 - Exercise
@@ -273,7 +273,7 @@ Minimal / Clean / Tactile / Playful / Focused
 
 ### Phase 3 — Training System
 
-综合训练、自由训练、多选题型、训练模式及计时功能。
+综合训练、专项训练、多选题型、训练模式及计时功能。
 
 ### Phase 4 — Personalization
 
@@ -324,7 +324,7 @@ Minimal / Clean / Tactile / Playful / Focused
 4. 建立开发路线及任务清单。
 5. 开始 Phase 0。
 6. 实现可在浏览器运行的 UI 原型。
-7. 优先展示首页、自由训练入口、口算设置、答题页面及训练报告。
+7. 优先展示首页、专项训练入口、口算设置、答题页面及训练报告。
 8. 验证手机和桌面布局，尤其是按钮位置稳定性。
 9. 完成测试、commit 和 push。
 10. 向我展示实际运行结果，等待 UI/UX 审核后再进入 Phase 1。

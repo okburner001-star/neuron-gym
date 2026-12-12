@@ -1,6 +1,6 @@
-import { applications, choiceModes, durationOptions, durations, modes, moduleInfo, modules, moduleTypes, operations, questionTypes, recall, settingsKey, trainingPrinciples } from './content.js';
+import { applications, choiceModes, durationOptions, durations, modes, moduleInfo, modules, moduleTypes, operations, questionTypes, recall, settingsKey, specialtyNotes, trainingPrinciples } from './content.js';
 import { assessmentLength, assessmentSize, baselineLength, baselineVersion, assessmentQuestionSettings, assessmentResults, assessmentVersion } from './assessment.js';
-import { writtenBank, writtenContext, writtenModuleAt, writtenProjects, writtenReference } from './written.js';
+import { writtenBank, writtenContext, writtenModuleAt, writtenReference } from './written.js';
 import { clock, homeProjects, homeQuestionSettings, makeQuestion } from './training.js';
 import { answerInput, answerLabel, moduleScores, scoreAnswer, selfAssessmentScore, summarize, writtenLimit } from './scoring.js';
 
@@ -41,30 +41,13 @@ let audio;
 let screen = 'home';
 let notice = '';
 
-function trainingCard([name, description, id, color], action, selected) {
-  const toggle = selected !== undefined;
-  const label = toggle ? selected ? '已选' : '未选' : '进入 ›';
-  const module = id.startsWith('text-') ? id.slice(5) : id;
-  return `<button class="module available" data-action="${action}:${id}"
-    ${toggle ? 'aria-pressed="' + selected + '"' : ''}>${icon(module, color)}
-    <span class="module-copy"><strong>${name}</strong><small>${description}</small><small class="module-principle">${trainingPrinciples[module]}</small></span><span class="tag">${label}</span></button>`;
-}
-
-function moduleGrid(entries = modules) {
-  return `<div class="module-grid">${entries.map(entry => trainingCard(entry, 'module')).join('')}</div>`;
-}
-
-const writtenDescriptions = {
-  abstraction: '概括要点、区分事实和假设',
-  reasoning: '分析因果、设计验证方法',
-  decision: '比较方案、分配资源',
-  articulation: '向不同听众解释和表达',
-};
-function writtenCards() {
-  return `<div class="module-grid">${writtenProjects.map(id => {
-    const [name, , , color] = moduleInfo[id];
-    return trainingCard([name, writtenDescriptions[id], id, color], 'written');
-  }).join('')}</div>`;
+function homeCard(project) {
+  const { id, module, format } = project;
+  const [name, description, , color] = moduleInfo[module];
+  const selected = homeSelection.includes(id);
+  return `<button class="module available" data-action="pick-project:${id}" aria-pressed="${selected}">${icon(module, color)}
+    <span class="module-copy"><strong>${name}</strong><small>${format === 'written' ? '文字训练' : description}</small>
+    <small class="module-principle">${trainingPrinciples[module]}</small></span><span class="tag">${selected ? '已选' : '未选'}</span></button>`;
 }
 
 function homeStartCopy() {
@@ -74,11 +57,7 @@ function homeStartCopy() {
 function homeModulePicker() {
   return `<section class="training-section" aria-labelledby="home-modules">
     <h2 id="home-modules">训练模块</h2><p>可多选，按所选项目轮流出题。</p>
-    <div class="module-grid">${homeProjects.map(project => {
-      const [name, description, , color] = moduleInfo[project.module];
-      return trainingCard([name, project.format === 'written' ? '文字训练' : description, project.id, color],
-        'pick-project', homeSelection.includes(project.id));
-    }).join('')}</div>
+    <div class="module-grid">${homeProjects.map(homeCard).join('')}</div>
     <div class="utilities">${button('home-selection:all', '全选', 'text')}${button('home-selection:none', '清空', 'text')}${button('home-selection:invert', '反选', 'text')}</div>
     <details class="practice-options"><summary>训练选项</summary>${practiceOptions('home', homeOptions)}</details>
     <div class="training-start"><small id="home-selection-status" role="status">${homeStartCopy()}</small>
@@ -151,7 +130,7 @@ function home() {
   return `${intro('开始训练', '用几分钟练习六类认知任务，回看每一次训练表现。')}
   <section class="hero">
     <div class="hero-art" aria-hidden="true"><i></i><i></i><i></i><b>✦</b><span></span><span></span><span></span></div>
-    <div class="hero-content"><span class="eyebrow">工作记忆 · 自由训练</span><h2>口算训练</h2><p>选择题型和训练时长，按自己的节奏练习。</p>
+    <div class="hero-content"><span class="eyebrow">工作记忆 · 专项训练</span><h2>口算训练</h2><p>选择题型和训练时长，按自己的节奏练习。</p>
     ${button('module:memory', '设置口算训练 <span aria-hidden="true">→</span>')}</div>
   </section>
   <div id="unfinished-training">${unfinishedTraining()}</div>
@@ -184,20 +163,16 @@ function baselineIntro() {
 }
 
 function free() {
-  return `${intro('自由训练', '选择一个项目，练习自己想强化的能力。')}
-  <div id="unfinished-training">${unfinishedTraining()}</div>
-  <section class="training-section" aria-labelledby="free-math">
-    <h2 id="free-math">口算训练</h2>
-    ${moduleGrid([['口算与记忆', '多步口算、方程、应用题和数字记忆', 'memory', 'blue']])}
-  </section>
-  <section class="training-section" aria-labelledby="free-written">
-    <h2 id="free-written">文字训练</h2><p>进入任一专项，提交后查看参考答案。</p>
-    ${writtenCards()}
-  </section>
-  <section class="training-section" aria-labelledby="free-other">
-    <h2 id="free-other">客观题专项</h2>
-    ${moduleGrid(modules.filter(([, , id]) => id !== 'memory'))}
-  </section>`;
+  const cards = homeProjects.map(({ id, module, format }) => {
+    const [name, , , color] = moduleInfo[module];
+    const written = format === 'written';
+    return `<button class="specialty-item" data-action="${written ? 'written' : 'module'}:${module}">
+      ${icon(module, color)}<strong>${name}${written ? ' <small>文字训练</small>' : ''}</strong>
+      <span class="specialty-arrow" aria-hidden="true">›</span><span class="specialty-note">${specialtyNotes[id]}</span></button>`;
+  });
+  return `${intro('专项训练', '记住一个数、找出一个错字，都需要许多神经元一起工作。选一项练习，看看你会用到哪些能力。')}
+    <div id="unfinished-training">${unfinishedTraining()}</div>
+    <div class="specialty-list">${cards.join('')}</div>`;
 }
 function trainingSettings() {
   const written = selectedFormat === 'written';
@@ -211,7 +186,7 @@ function trainingSettings() {
   } : memory ? modes : choiceModes;
   const choices = catalog => Object.entries(catalog).map(([id, [label, sign]]) =>
     `<button class="choice" data-action="type:${id}" aria-pressed="${settings.types.includes(id)}"><b aria-hidden="true">${sign}</b>${label}</button>`).join('');
-  return `<section class="intro"><button class="back" data-action="go:free">‹ 自由训练</button><h1>${written ? titleFor(selectedModule) + ' · 文字练习' : memory ? '口算与记忆设置' : titleFor(selectedModule) + '设置'}</h1><p>${written ? '先写下你的思路，提交后查看完整的参考答案。' : '选择想练习的题型、模式和时长。'}</p><small class="module-principle">${trainingPrinciples[selectedModule]}</small></section>
+  return `<section class="intro"><button class="back" data-action="go:free">‹ 专项训练</button><h1>${written ? titleFor(selectedModule) + ' · 文字练习' : memory ? '口算与记忆设置' : titleFor(selectedModule) + '设置'}</h1><p>${written ? '先写下你的思路，提交后查看完整的参考答案。' : '选择想练习的题型、模式和时长。'}</p><small class="module-principle">${trainingPrinciples[selectedModule]}</small></section>
   ${!written && Object.hasOwn(writtenBank, selectedModule) ?
     `<section class="card exercise-card"><div><h2>文字练习</h2><p>用文字解释你的判断。</p></div>${button('written:' + selectedModule, '进入文字练习', 'secondary')}</section>` : ''}
   ${written ? '' : `<fieldset class="card"><legend>题型 <small>已选 ${selected} / ${Object.keys(catalog).length}</small></legend>
@@ -354,7 +329,7 @@ function writtenReport(attempts, module, indices = attempts.map((_, index) => in
   ${attempts.length ? attempts.map((answer, index) => `<details class="written-review">
     <summary>${escapeHtml(answer.title)} · ${escapeHtml(answer.domain)}</summary>
     ${writtenContext(answer) ? `<p class="case-context">${escapeHtml(writtenContext(answer))}</p>` : ''}
-    <p>${escapeHtml(answer.expression)}</p>
+    <p class="case-prompt">${escapeHtml(answer.expression)}</p>
     <h3>你的回答</h3><p class="preserve-lines">${escapeHtml(answer.input)}</p>
     <h3>参考答案</h3><p class="preserve-lines">${escapeHtml(writtenReference(answer, answer.module ?? module))}</p>
     ${assessmentForm(answer, indices[index])}
@@ -553,7 +528,7 @@ function updateWrittenExercise() {
   document.getElementById('expression').textContent = question.title;
   document.getElementById('written-context').innerHTML =
     `${question.context ? `<p class="case-context">${escapeHtml(question.context)}</p>` : ''}
-    <p>${escapeHtml(question.expression)}</p>
+    <p class="case-prompt">${escapeHtml(question.expression)}</p>
     ${evaluated ? `<section class="written-reference" aria-labelledby="reference-title">
       <h2 id="reference-title" tabindex="-1">参考答案</h2>
       <p class="preserve-lines">${escapeHtml(question.reference)}</p>${selfReview(question.checklist)}

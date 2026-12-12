@@ -91,7 +91,7 @@ function angle(high, draw) {
     const offset = draw(12, 35);
     const value = a + b - offset;
     return {
-      expression: `三角形的一个外角为 (x + ${offset})°，与它不相邻的两个内角分别为 ${a}° 和 ${b}°。求 x。`,
+      expression: `三角形的一个外角是 (x + ${offset})°。和这个外角不相邻的两个内角是 ${a}° 和 ${b}°。x 等于多少？`,
       value, unit: '°',
       explanation: `外角等于两个不相邻内角之和，x = ${a} + ${b} − ${offset} = ${value}。`,
     };
@@ -112,14 +112,14 @@ function area(high, draw) {
     const side = draw(4, 9);
     const value = (base + top) * height / 2 - side ** 2;
     return {
-      expression: `梯形上底 ${top} cm、下底 ${base} cm、高 ${height} cm，内部挖去一个边长 ${side} cm 的正方形。剩余面积是多少？`,
+      expression: `一张梯形纸片的上底是 ${top} cm，下底是 ${base} cm，高是 ${height} cm。从中剪去一个边长 ${side} cm 的正方形，还剩多少平方厘米？`,
       value, unit: 'cm²',
       explanation: `(${top} + ${base}) × ${height} ÷ 2 − ${side} × ${side} = ${value} cm²。`,
     };
   }
   const value = base * height / 2;
   return {
-    expression: `三角形的底为 ${base} cm，高为 ${height} cm。面积是多少？`,
+    expression: `一个三角形的底是 ${base} cm，高是 ${height} cm。它的面积是多少平方厘米？`,
     value, unit: 'cm²',
     explanation: `${base} × ${height} ÷ 2 = ${value} cm²。`,
   };
@@ -132,14 +132,14 @@ function physics(high, draw) {
     const acceleration = draw(2, 6);
     const value = speed * time + acceleration * time ** 2 / 2;
     return {
-      expression: `物体初速度为 ${speed} m/s，沿直线同向匀加速，加速度为 ${acceleration} m/s²。经过 ${time} 秒，行进了多少米？`,
+      expression: `一辆车沿直线行驶，起初每秒走 ${speed} 米。它持续加速，速度每秒增加 ${acceleration} m/s。经过 ${time} 秒，它走了多少米？`,
       value, unit: 'm',
       explanation: `s = v₀t + at² ÷ 2 = ${speed} × ${time} + ${acceleration} × ${time}² ÷ 2。`,
     };
   }
   const value = speed * time;
   return {
-    expression: `小车以 ${speed} m/s 的速度匀速行驶 ${time} 秒，行进了多少米？`,
+    expression: `一辆小车每秒走 ${speed} 米，速度保持不变。${time} 秒后，它走了多少米？`,
     value, unit: 'm',
     explanation: `路程 = 速度 × 时间，${speed} × ${time} = ${value} m。`,
   };
@@ -155,7 +155,7 @@ export function generateQuestion(type, difficulty, available, draw) {
 
 export function memoryQuestion(type, difficulty, available, draw) {
   const high = difficulty === 3;
-  const base = { id: type, contentVersion: 'templates.1', type, difficulty };
+  const base = { id: type, contentVersion: 'templates.2', type, difficulty };
   if (type === 'reverse') {
     const length = high ? 6 : 4;
     const digits = Array.from({ length }, () => draw(0, 9));

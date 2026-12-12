@@ -1,6 +1,6 @@
 import { bank, bankVersion } from './bank.js';
 
-const generatedVersion = 'templates.1';
+const generatedVersion = 'templates.2';
 
 function symbol(high, draw) {
   const size = high ? 8 : 6;
@@ -14,9 +14,9 @@ function symbol(high, draw) {
     [rows[index], rows[other]] = [rows[other], rows[index]];
   }
   return {
-    expression: `数出下面有几个「${alphabet[target]}」：\n${rows.join('　')}`,
+    expression: `下面这行里有几个「${alphabet[target]}」？\n${rows.join('　')}`,
     answer: String(count), distractors: [1, 2, 3, 4].filter(number => number !== count).map(String),
-    explanation: `逐个比对目标符号 ${alphabet[target]}，共出现 ${count} 次。`,
+    explanation: `从左往右数，${alphabet[target]} 一共出现了 ${count} 次。`,
   };
 }
 
@@ -28,7 +28,7 @@ function pattern(high, draw) {
   const rule = remainder => remainder ? `除以 ${divisor} 余 ${remainder}` : `能被 ${divisor} 整除`;
   const distractors = [rule((offset + 1) % divisor), rule((offset + 2) % divisor), '都是连续整数'];
   return {
-    expression: `${numbers.join('、')} 三个数都符合哪一条规则？`,
+    expression: `看看 ${numbers.join('、')}。哪条规则对这三个数都成立？`,
     answer: rule(offset), distractors,
     explanation: `这三个数分别除以 ${divisor}，余数都是 ${offset}。`,
   };
@@ -39,11 +39,11 @@ function relation(high, draw) {
   const rotation = draw(0, 3);
   const [a, b, c, d] = names.slice(rotation).concat(names.slice(0, rotation));
   return high ? {
-    expression: `${a}比${b}早到，${c}比${d}晚到，${b}比${d}早到。谁倒数第二到？`,
+    expression: `四个人先后到场。${a}比${b}早，${c}比${d}晚。${b}到的时候，${d}还没到。倒数第二个到的是谁？`,
     answer: d, distractors: [a, b, c],
     explanation: `从早到晚是 ${a}、${b}、${d}、${c}。`,
   } : {
-    expression: `${a}比${b}早到，${b}比${c}晚到，${c}比${a}早到。谁最晚到？`,
+    expression: `${a}比${b}先到。${c}不仅比${b}早，也比${a}早。三个人里谁最后到？`,
     answer: b, distractors: [a, c, '无法判断'],
     explanation: `从早到晚是 ${c}、${a}、${b}。`,
   };
@@ -59,9 +59,9 @@ function budget(high, draw) {
   const answer = offer(mid, quota + 3);
   const distractors = [offer(low, quota), offer(cap + 1, quota + 6), offer(low, quota - 2)];
   return {
-    expression: `预算为 ${cap + fee} 元，${high ? `所有方案另收 ${fee} 元手续费，` : ''}只能选一个方案。不超预算时，哪个方案得分最高？`,
+    expression: `你有 ${cap + fee} 元，只能选一个方案。${high ? `选哪个都要另付 ${fee} 元手续费。` : ''}钱要够用，还要尽量多得分。你选哪个？`,
     answer, distractors,
-    explanation: `${high ? `扣除手续费后可用于方案的金额为 ${cap} 元。` : ''}可行方案中，${mid} 元的方案得分最高，为 ${quota + 3} 分。`,
+    explanation: `${high ? `扣除手续费后可用于方案的金额为 ${cap} 元。` : ''}在付得起的方案里，${mid} 元这项得分最高，有 ${quota + 3} 分。`,
   };
 }
 
@@ -78,8 +78,8 @@ function sequence(high, draw) {
   const format = steps => steps.join(' → ');
   const [first, second, third, fourth] = order;
   const prompts = high
-    ? `${topic}说明：${third}后才能${fourth}；${first}是第一步；必须先${second}再${third}。哪项顺序正确？`
-    : `${topic}说明：先${first}，${third}之前要${second}。哪项顺序正确？`;
+    ? `你在写一份${topic}的指南。第一步是${first}。${third}之前要先${second}，做完${third}才能${fourth}。步骤该怎么排？`
+    : `你在写一份${topic}的指南。第一步是${first}，${third}之前要先${second}。步骤该怎么排？`;
   const tail = high ? [fourth] : [];
   return {
     expression: prompts, answer: format(order),
@@ -88,7 +88,7 @@ function sequence(high, draw) {
       format([first, third, second, ...tail]),
       format(high ? [first, second, fourth, third] : [third, first, second]),
     ],
-    explanation: `按先后条件排列应为 ${format(order)}。`,
+    explanation: `按这些条件，顺序是 ${format(order)}。`,
   };
 }
 
