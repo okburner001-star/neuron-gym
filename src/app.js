@@ -593,7 +593,8 @@ function start(configuration = { ...structuredClone(settings), module: selectedM
   refreshHistory();
   const question = makeSessionQuestion(configuration);
   if (!question) return;
-  const id = crypto.randomUUID();
+  const id = crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)),
+    byte => byte.toString(16).padStart(2, '0')).join('');
   openTraining(id, () => {
     session = { id, module: configuration.module, format: configuration.format,
       projects: configuration.projects, plan: configuration.plan, assessment: configuration.assessment,

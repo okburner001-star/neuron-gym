@@ -20,8 +20,9 @@ const pages = new Map([
 ]);
 
 const port = Number(process.env.PORT ?? 3000);
+const host = process.env.NEURON_GYM_HOST ?? '127.0.0.1';
 createServer(async (request, response) => {
-  if (!['localhost:' + port, '127.0.0.1:' + port].includes(request.headers.host)) {
+  if (!['localhost:' + port, '127.0.0.1:' + port, host + ':' + port].includes(request.headers.host)) {
     response.writeHead(421).end();
     return;
   }
@@ -43,4 +44,4 @@ createServer(async (request, response) => {
   } catch {
     response.writeHead(500).end();
   }
-}).listen(port, '127.0.0.1', () => console.log('Neuron Gym http://127.0.0.1:' + port));
+}).listen(port, host, () => console.log('Neuron Gym http://' + host + ':' + port));

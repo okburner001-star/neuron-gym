@@ -33,7 +33,7 @@ npm test
 
 ## 静态部署
 
-运行 `npm run build` 生成 `dist/`。仓库随附 Vercel 静态构建配置。部署只需静态文件，不需要数据库、认证服务或环境变量。
+运行 `npm run build` 生成 `dist/`。当前版本通过 Cloudflare Workers 托管。更新时将 dist 目录上传到同一个 Worker，或使用仓库中的 wrangler.jsonc 部署。首次发布采用手动上传。部署只需静态文件，不需要数据库、认证服务或环境变量。
 
 ## 项目文档
 
