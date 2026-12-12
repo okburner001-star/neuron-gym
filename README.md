@@ -48,3 +48,13 @@ npm test
 - [协作规范](AGENTS.md)
 
 在「个人中心 → 训练分析」可切换模块与近 7 天或 30 天。按报告完成时的本地日期归类，文字题计入练习量，正确率按已判分的客观题计算。错题题型可跳到最近出现该错题的报告。
+
+## Phase 8 · 文字题 AI 点评
+
+提交文字题后，在参考答案下选择「生成 AI 点评」。浏览器仅发送题目 ID 与本次作答。Worker 从内置题库取题面与自评要点。点评临时显示在本题下方，训练记录继续保存在本机。
+
+Cloudflare 从仓库根目录构建并使用 Wrangler 部署，以加载 Worker 和 AI、限流绑定。使用 Wrangler 4.36 或更新版本。部署前执行 `npm test && npm run build`，用 `npx wrangler deploy --dry-run` 检查打包。
+
+- `AI_PROVIDER=cloudflare` 使用 Cloudflare AI 绑定，`AI_MODEL` 设定模型。
+- `AI_PROVIDER=compatible` 使用支持 Chat Completions 的端点。设置 `AI_MODEL`、`AI_ENDPOINT` 完整 HTTPS 地址，并用 Cloudflare Secret 设置 `AI_API_KEY`。
+- `AI_PROVIDER=off` 关闭点评服务。限流、超时或服务异常时，照常交题并查看内置参考答案。

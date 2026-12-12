@@ -555,6 +555,38 @@ function fitWrittenViewport() {
 window.visualViewport?.addEventListener('resize', fitWrittenViewport);
 window.visualViewport?.addEventListener('scroll', fitWrittenViewport);
 
+async function requestFeedback(control) {
+  const submitted = session?.evaluated;
+  if (submitted?.rule !== 'written.1') return;
+  const status = control.parentElement.querySelector('[role="status"]');
+  control.disabled = true;
+  status.textContent = '正在生成点评…';
+  let success = false;
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), 15000);
+  try {
+    const response = await fetch('/api/feedback', {
+      method: 'POST', signal: abort.signal,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: submitted.id, answer: submitted.input }),
+    });
+    if (response.status === 429) {
+      status.textContent = '点评请求较多，请稍后再试。';
+      return;
+    }
+    if (!response.ok) throw new Error('Feedback unavailable');
+    const result = await response.json();
+    if (typeof result.feedback !== 'string' || !result.feedback.trim()) throw new Error('Empty feedback');
+    status.textContent = result.feedback;
+    success = true;
+  } catch {
+    status.textContent = '暂时无法生成 AI 点评，可以继续查看上方的参考答案。';
+  } finally {
+    clearTimeout(timer);
+    control.disabled = success;
+  }
+}
+
 function updateWrittenExercise() {
   const { question, evaluated, input } = session;
   const answer = document.getElementById('written-answer');
@@ -569,6 +601,11 @@ function updateWrittenExercise() {
     ${evaluated ? `<section class="written-reference" aria-labelledby="reference-title">
       <h2 id="reference-title" tabindex="-1">参考答案</h2>
       <p class="preserve-lines">${escapeHtml(question.reference)}</p>${selfReview(question.checklist)}
+      <div class="ai-feedback">
+        <p>点击后会把本题和你的回答发送给 AI 服务生成点评。请勿在回答中填写个人隐私。</p>
+        ${button('request-feedback', '生成 AI 点评', 'secondary')}
+        <p class="preserve-lines" role="status"></p>
+      </div>
     </section>` : ''}`;
   document.getElementById('answer').innerHTML = evaluated
     ? button('show-reference', '查看参考答案 ↓', 'text reference-jump')
@@ -926,6 +963,7 @@ app.addEventListener('click', event => {
       if (projects.length) start({ mode: 'random', duration: 0, format: 'written', module: projects[0], projects: [...projects] });
       return;
     }
+    case 'request-feedback': requestFeedback(control); return;
     case 'show-reference': {
       const heading = document.getElementById('reference-title');
       const pane = app.querySelector('.question');

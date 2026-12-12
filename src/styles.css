@@ -301,3 +301,5 @@ dialog::backdrop { background: #20203062; }
 .analytics-trend li { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr) auto 3.2rem; align-items: center; gap: 7px; padding: 5px 0; font-size: .82rem; }
 .analytics-trend li small { grid-column: 4; text-align: right; }
 .analytics-mistakes li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; border-top: 1px solid var(--line); }
+.ai-feedback { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.ai-feedback .button { margin-block: 6px; }
