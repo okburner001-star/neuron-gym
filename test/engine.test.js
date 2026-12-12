@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { bank, bankVersion } from '../src/bank.js';
 import { moduleTypes, settingsFor } from '../src/content.js';
-import { answerInput, answerLabel, moduleScores, scoreAnswer } from '../src/scoring.js';
+import { answerInput, answerLabel, moduleScores, scoreAnswer, selfAssessmentScore } from '../src/scoring.js';
 import { makeQuestion } from '../src/training.js';
 
 test('every configured topic generates a reproducible question in both difficulty tiers', () => {
@@ -96,4 +96,25 @@ test('personal scores combine legacy and recent objective answers without scorin
   assert.equal(scores.reasoning.written, 1);
   assert.equal(scores.decision.written, 1);
   assert.equal(scores.articulation.accuracy, null);
+});
+
+test('the ten-point assessment counts only complete self-ratings and retains both score sources', () => {
+  const written = { rule: 'written.1', module: 'decision', checklist: ['优先级', '预算', '止损'] };
+  assert.equal(selfAssessmentScore(written, [2, 1, 0]), 5);
+  assert.equal(selfAssessmentScore(written, [0, 0, 0]), 0);
+  assert.equal(selfAssessmentScore(written, [2, 1]), null);
+  assert.equal(selfAssessmentScore(written, [2, null, 1]), null);
+  assert.equal(selfAssessmentScore(written, [2, 3, 1]), null);
+
+  const scores = moduleScores([
+    { module: 'decision', attempts: [{ type: 'budget', correct: true }, { type: 'budget', correct: false }] },
+    { module: 'decision', attempts: [
+      { ...written, selfAssessment: [2, 2, 1] }, { ...written, selfAssessment: [2] },
+    ] },
+  ]);
+  assert.equal(scores.decision.objectiveScore, 5);
+  assert.equal(scores.decision.selfScore, 8.3);
+  assert.equal(scores.decision.selfCount, 1);
+  assert.equal(scores.decision.score, 6.1);
+  assert.equal(scores.memory.score, null);
 });

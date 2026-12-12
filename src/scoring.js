@@ -31,6 +31,17 @@ export function summarize(attempts) {
   return { total, correct, accuracy: total ? Math.round(correct * 100 / total) : null };
 }
 
+function roundScore(value) {
+  return Math.round(value * 10) / 10;
+}
+
+export function selfAssessmentScore(answer, marks = answer.selfAssessment) {
+  if (answer.rule !== 'written.1' || !Array.isArray(answer.checklist) || !answer.checklist.length ||
+    !Array.isArray(marks) || marks.length !== answer.checklist.length ||
+    !marks.every(mark => [0, 1, 2].includes(mark))) return null;
+  return marks.reduce((total, mark) => total + mark, 0) * 5 / marks.length;
+}
+
 export function moduleScores(reports) {
   const groups = Object.fromEntries(Object.keys(moduleTypes).map(module => [module, []]));
   for (const report of reports) {
@@ -44,6 +55,17 @@ export function moduleScores(reports) {
     const topics = Object.keys(moduleTypes[module]).map(type => [
       type, summarize(attempts.filter(answer => answer.type === type)),
     ]).filter(([, result]) => result.total);
-    return [module, { ...score, written: attempts.length - score.total, topics }];
+    const selfScores = attempts.map(answer => selfAssessmentScore(answer)).filter(value => value !== null);
+    const selfTotal = selfScores.reduce((total, value) => total + value, 0);
+    const evaluated = score.total + selfScores.length;
+    return [module, {
+      ...score,
+      score: evaluated ? roundScore((10 * score.correct + selfTotal) / evaluated) : null,
+      objectiveScore: score.total ? roundScore(10 * score.correct / score.total) : null,
+      selfScore: selfScores.length ? roundScore(selfTotal / selfScores.length) : null,
+      selfCount: selfScores.length,
+      written: attempts.length - score.total,
+      topics,
+    }];
   }));
 }

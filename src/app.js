@@ -1,7 +1,7 @@
 import { applications, choiceModes, durationOptions, durations, modes, moduleInfo, modules, moduleTypes, operations, questionTypes, recall, settingsKey } from './content.js';
 import { writtenBank, writtenContext, writtenModuleAt, writtenProjects, writtenReference } from './written.js';
 import { clock, makeQuestion } from './training.js';
-import { answerInput, answerLabel, moduleScores, scoreAnswer, summarize, writtenLimit } from './scoring.js';
+import { answerInput, answerLabel, moduleScores, scoreAnswer, selfAssessmentScore, summarize, writtenLimit } from './scoring.js';
 
 import { brand, button, dock, icon, intro, navigation } from './components.js';
 import { clearHistory, isHistoryKey, readHistory, readLocalData, readModuleSettings, readWrittenProjects, writePreference, writeReport } from './storage.js';
@@ -150,21 +150,37 @@ function trainingHistory() {
     </details>`;
 }
 
+const assessmentNames = {
+  memory: '心算与工作记忆',
+  precision: '细节识别与错误监控',
+  abstraction: '信息压缩与主干提取',
+  reasoning: '因果推理与假设验证',
+  decision: '问题解决与决策',
+  articulation: '语言组织与表达',
+};
+
 function progress() {
   const scores = moduleScores(history);
   return `${intro('个人中心', '查看各项训练表现与历史。')}
   <section class="training-section" aria-labelledby="personal-scores">
-    <h2 id="personal-scores">各项评分</h2>
-    <p>分数按已提交的客观题正确率计算，满分 100。文字训练显示提交数。</p>
-    <div class="module-grid">${modules.map(([name, , module, color]) => {
+    <h2 id="personal-scores">综合能力评估</h2>
+    <p>根据本地训练记录估算，满分 10。客观判分和已保存的文字自评按题等权平均。这些分数用于回顾训练表现。</p>
+    <div class="card assessment">${modules.map(([, , module]) => {
       const item = scores[module];
-      const count = item.total ? `答对 ${item.correct} / ${item.total} 题` : '暂无客观题成绩';
-      return `<section class="score-card">
-        <div class="module">${icon(module, color)}<div class="module-copy"><h3>${name}</h3>
-        <small>${count}${item.written ? ` · 文字 ${item.written} 题` : ''}</small></div>
-        <strong class="module-score">${item.accuracy ?? '—'}${item.accuracy === null ? '' : '<small> / 100</small>'}</strong></div>
+      const name = assessmentNames[module];
+      const sources = [];
+      if (item.total) sources.push(`客观题 ${item.objectiveScore}/10（${item.total} 题）`);
+      if (item.selfCount) sources.push(`文字自评 ${item.selfScore}/10（${item.selfCount} 题）`);
+      if (item.written > item.selfCount) sources.push(`${item.written - item.selfCount} 道文字题待自评`);
+      const band = item.score >= 8 ? 'high' : item.score >= 7 ? 'mid' : 'low';
+      return `<section class="assessment-row">
+        <div class="assessment-label"><h3>${name}</h3>
+        <strong class="module-score">${item.score === null ? '—' : `${item.score}<small>/10</small>`}</strong></div>
+        ${item.score === null ? '<div class="assessment-track" aria-hidden="true"></div>' :
+          `<progress class="assessment-track ${band}" aria-label="${name}" aria-valuetext="${item.score} 分，满分 10 分" max="10" value="${item.score}"></progress>`}
+        <small>${sources.join(' · ') || '暂无训练评分'}</small>
         ${item.topics.length ? `<details class="topic-scores"><summary>题型评分</summary><ul>${item.topics.map(([type, result]) =>
-          `<li><span>${moduleTypes[module][type][0]}</span><span>${result.correct} / ${result.total} 题 · <b>${result.accuracy} 分</b></span></li>`).join('')}</ul></details>` : ''}
+          `<li><span>${moduleTypes[module][type][0]}</span><span>${result.correct} / ${result.total} 题 · <b>${Math.round(100 * result.correct / result.total) / 10}/10</b></span></li>`).join('')}</ul></details>` : ''}
       </section>`;
     }).join('')}</div>
   </section>
@@ -175,15 +191,32 @@ function selfReview(checklist) {
     <ul>${checklist.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul></details>`;
 }
 
+function assessmentForm(answer, index) {
+  const marks = answer.selfAssessment;
+  const score = selfAssessmentScore(answer);
+  return `<form class="assessment-form" data-assessment-index="${index}">
+    <h3>文字自评</h3><p>对照参考答案，逐项选择你做到的程度。</p>
+    ${answer.checklist.map((criterion, criterionIndex) => `<label class="assessment-field">
+      <span>${escapeHtml(criterion)}</span>
+      <select name="criterion" required>
+        <option value="">选择完成程度</option>
+        ${['未体现', '部分体现', '充分体现'].map((label, value) =>
+          `<option value="${value}" ${marks?.[criterionIndex] === value ? 'selected' : ''}>${value} · ${label}</option>`).join('')}
+      </select></label>`).join('')}
+    <div class="assessment-save"><button class="button secondary" type="submit">保存自评</button>
+      <small role="status">${score === null ? '' : `已自评 ${Math.round(score * 10) / 10}/10`}</small></div>
+  </form>`;
+}
+
 function writtenReport(attempts, module) {
   return `<section class="card"><h2>文字作答回顾</h2>
-  ${attempts.length ? attempts.map(answer => `<details class="written-review">
+  ${attempts.length ? attempts.map((answer, index) => `<details class="written-review">
     <summary>${escapeHtml(answer.title)} · ${escapeHtml(answer.domain)}</summary>
     ${writtenContext(answer) ? `<p class="case-context">${escapeHtml(writtenContext(answer))}</p>` : ''}
     <p>${escapeHtml(answer.expression)}</p>
     <h3>你的回答</h3><p class="preserve-lines">${escapeHtml(answer.input)}</p>
     <h3>参考答案</h3><p class="preserve-lines">${escapeHtml(writtenReference(answer, answer.module ?? module))}</p>
-    ${selfReview(answer.checklist)}
+    ${assessmentForm(answer, index)}
     </details>`).join('') : '<p>本次训练没有已提交的文字答案。</p>'}</section>`;
 }
 
@@ -567,6 +600,34 @@ app.addEventListener('click', event => {
   const focused = document.activeElement === control;
   render();
   if (focused) app.querySelector(`[data-action="${control.dataset.action}"]`)?.focus({ preventScroll: true });
+});
+app.addEventListener('submit', event => {
+  const form = event.target;
+  if (!form.matches('.assessment-form')) return;
+  event.preventDefault();
+  const index = Number(form.dataset.assessmentIndex);
+  const marks = new FormData(form).getAll('criterion').map(value => value === '' ? null : Number(value));
+  const status = form.querySelector('[role="status"]');
+  refreshHistory();
+  const report = history.find(item => item.id === latest.id);
+  const attempt = report?.attempts[index];
+  const score = attempt ? selfAssessmentScore(attempt, marks) : null;
+  if (score === null) {
+    status.textContent = report ? '请选择每一项的完成程度。' : '当前记录已无法保存，请返回个人中心查看。';
+    return;
+  }
+  const attempts = report.attempts.map((record, row) =>
+    row === index ? { ...record, selfAssessment: marks } : record);
+  const updated = { ...report, attempts };
+  if (!writeReport(updated)) {
+    status.textContent = '浏览器无法保存自评，请重试。';
+    return;
+  }
+  const unsavedIndex = unsavedReports.findIndex(item => item.id === updated.id);
+  if (unsavedIndex >= 0) unsavedReports.splice(unsavedIndex, 1);
+  latest = updated;
+  refreshHistory();
+  status.textContent = `自评已保存 · ${Math.round(score * 10) / 10}/10`;
 });
 app.addEventListener('change', event => {
   if (event.target.dataset.pref) {
