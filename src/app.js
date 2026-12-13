@@ -467,7 +467,7 @@ function exercise() {
     ${written ? '<div class="written-panes"><p class="written-scroll-hint" id="written-scroll-hint">长题可在题目框内上下滑动</p>' : ''}
     <section class="question" tabindex="0" aria-label="当前题目"${written ? ' aria-describedby="written-scroll-hint"' : ''}><div><p id="question-instruction"></p><h1 id="expression" aria-live="polite"></h1>${written ? '<div id="written-context" class="written-context"></div>' : ''}</div></section>
     <div class="answer" id="answer" aria-label="你的答案"></div>
-    ${written ? `<textarea id="written-answer" class="written-answer" aria-label="输入你的回答" placeholder="输入你的回答…" maxlength="${writtenLimit}"></textarea>`
+    ${written ? `<textarea id="written-answer" class="written-answer" enterkeyhint="done" aria-label="输入你的回答" placeholder="输入你的回答…" maxlength="${writtenLimit}"></textarea>`
       : choice ? `<div class="keypad choice-pad" role="group" aria-label="答案选项">${choiceLetters.map((letter, index) =>
       `<button type="button" data-action="option:${index}" aria-pressed="false"><b>${letter}</b><span></span></button>`).join('')}</div>`
       : `<div class="keypad" role="group" aria-label="数字键盘">${keys.map(key =>
@@ -1094,7 +1094,14 @@ app.addEventListener('input', event => {
 window.addEventListener('keydown', event => {
   if (!session || document.querySelector('dialog').open || event.metaKey || event.ctrlKey || event.altKey) return;
   const key = event.key;
-  if (event.isComposing || (event.target.id === 'written-answer' && key !== 'Escape')) return;
+  if (event.isComposing || event.keyCode === 229) return;
+  if (event.target.id === 'written-answer' && key !== 'Escape') {
+    if (key === 'Enter' && !event.shiftKey && matchMedia('(max-width: 899px) and (pointer: coarse)').matches) {
+      event.preventDefault();
+      event.target.blur();
+    }
+    return;
+  }
   if (session.question.rule === 'written.1' && key !== 'Escape') return;
   if (/^\d$/.test(key) || key === 'Backspace' || key === '-') {
     event.preventDefault();

@@ -1,0 +1,10 @@
+{
+  "id": "/",
+  "name": "Neuron Gym · 神经元激活训练",
+  "short_name": "Neuron Gym",
+  "lang": "zh-CN",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f2f2f7",
+  "theme_color": "#f2f2f7"
+}

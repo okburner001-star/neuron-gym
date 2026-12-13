@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { serveAdmin } from './admin/server.mjs';
 
 const pages = new Map([
+  ['/manifest.webmanifest', ['manifest.webmanifest', 'application/manifest+json']],
   ['/', ['index.html', 'text/html']],
   ['/src/analytics.js', ['src/analytics.js', 'text/javascript']],
   ['/src/app.js', ['src/app.js', 'text/javascript']],
