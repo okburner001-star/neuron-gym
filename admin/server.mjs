@@ -1,3 +1,4 @@
+import { generationOptions, makeDraft, withLocalGenerator } from './generate.mjs';
 import { execFile } from 'node:child_process';
 import { readFile, readdir, mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -25,6 +26,7 @@ async function state() {
   });
   const [current, ...versions] = (await run('list')).split('\n');
   return {
+    generation: generationOptions(),
     active: current.split(' ').at(-1), versions,
     drafts: names.filter(name => /^[a-f0-9]{64}\.json$/.test(name)).map(name => ({
       id: name.slice(0, -5), approved: names.includes(name.replace('.json', '.approved')),
@@ -57,6 +59,10 @@ async function importFile({ format, source }) {
 let queue = Promise.resolve();
 async function action({ command, id, ...data }) {
   if (command === 'import') return importFile(data);
+  if (command === 'generate') {
+    const items = await withLocalGenerator(cwd, generate => makeDraft(data, generate));
+    return importFile({ format: 'json', source: JSON.stringify(items) });
+  }
   if (command === 'public-status') {
     const live = await inspectPublicRelease();
     return { version: live?.version ?? null, url: publicUrl };

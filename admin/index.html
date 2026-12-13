@@ -21,6 +21,17 @@
       <button id="objective-template">下载客观题 CSV 模板</button>
     </details>
   </section>
+  <section><h2>AI 批量出题</h2>
+    <p>生成后保存为草稿。审核时请核对题意、正确答案和解析。</p>
+    <div class="row">
+      <label>形式 <select id="generate-format"><option value="objective">客观选择题</option><option value="written">文字题</option></select></label>
+      <label>模块 <select id="generate-module"></select></label>
+      <label id="generate-topic-field">题型 <select id="generate-topic"></select></label>
+      <label>难度 <select id="generate-difficulty"><option value="2">正常</option><option value="3">加强</option></select></label>
+      <label>题量 <select id="generate-count"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
+    </div>
+    <button id="generate">生成题目并保存草稿</button>
+  </section>
   <p id="status" role="status" aria-live="polite"></p>
   <section><h2>审核与发布</h2>
     <label for="draft">草稿</label>

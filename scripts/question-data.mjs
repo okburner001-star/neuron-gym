@@ -73,7 +73,7 @@ export function validateQuestions(items, reserved = []) {
       if (!Array.isArray(distractors) || distractors.length !== 3 ||
         !distractors.every(option => typeof option === 'string' && option.trim() && option.length <= 300)) fail('三个干扰选项');
       const options = distractors.map(option => option.trim());
-      if (new Set([clean.answer, ...options].map(option => option.normalize('NFKC').toLowerCase())).size !== 4) fail('选项重复');
+      if (new Set([clean.answer, ...options].map(option => option.normalize('NFKC'))).size !== 4) fail('选项重复');
       ids.add(id);
       return { ...clean, format, type, distractors: options };
     }

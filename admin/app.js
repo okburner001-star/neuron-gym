@@ -2,7 +2,7 @@ const $ = id => document.getElementById(id);
 let state;
 let reviewed;
 const short = id => id === 'builtin' ? '内置题库' : id.slice(0, 12);
-const controls = ['import', 'review', 'approve', 'publish', 'rollback', 'publish-public', 'rollback-public', 'public-status', 'deploy-current'];
+const controls = ['generate', 'import', 'review', 'approve', 'publish', 'rollback', 'publish-public', 'rollback-public', 'public-status', 'deploy-current'];
 let busy = false;
 let liveVersion;
 
@@ -24,12 +24,15 @@ function updateControls() {
   $('publish-public').disabled = $('publish').disabled;
   $('rollback-public').disabled ||= !state || liveVersion === $('version').value;
   $('deploy-current').disabled ||= !state;
+  $('generate').disabled ||= !state;
+  for (const id of ['format', 'module', 'topic', 'difficulty', 'count']) $('generate-' + id).disabled = busy || !state;
   $('draft').disabled = busy || !state;
   $('version').disabled = busy || !state;
 }
 
 async function refresh(preferred = $('draft').value) {
   state = await api();
+  updateGenerationModules();
   $('draft').replaceChildren(...state.drafts.map(({ id, approved }) =>
     new Option(short(id) + (approved ? ' · 已审核' : ' · 待审核'), id)));
   if (state.drafts.some(draft => draft.id === preferred)) $('draft').value = preferred;
@@ -37,6 +40,27 @@ async function refresh(preferred = $('draft').value) {
   $('version').value = state.active;
   $('active').textContent = '当前本机版本 ' + short(state.active);
 }
+
+function updateGenerationTopics() {
+  const objective = $('generate-format').value === 'objective';
+  $('generate-topic-field').hidden = !objective;
+  const module = state?.generation.find(item => item.id === $('generate-module').value);
+  const current = $('generate-topic').value;
+  $('generate-topic').replaceChildren(...(module?.topics ?? []).map(item => new Option(item.name, item.id)));
+  if (module?.topics.some(item => item.id === current)) $('generate-topic').value = current;
+}
+
+function updateGenerationModules() {
+  const objective = $('generate-format').value === 'objective';
+  const current = $('generate-module').value;
+  const allowed = state?.generation.filter(item => objective || item.written) ?? [];
+  $('generate-module').replaceChildren(...allowed.map(item => new Option(item.name, item.id)));
+  if (allowed.some(item => item.id === current)) $('generate-module').value = current;
+  updateGenerationTopics();
+}
+
+$('generate-format').addEventListener('change', updateGenerationModules);
+$('generate-module').addEventListener('change', updateGenerationTopics);
 
 function showQuestions(items) {
   $('preview').replaceChildren(...items.map(item => {
@@ -98,6 +122,16 @@ $('objective-template').addEventListener('click', () => {
   link.download = 'neuron-gym-objective-template.csv';
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+bind('generate', async () => {
+  $('status').textContent = '正在生成草稿，题量较多时可能需要几分钟。';
+  const result = await api({
+    command: 'generate', format: $('generate-format').value, module: $('generate-module').value,
+    type: $('generate-topic').value, difficulty: Number($('generate-difficulty').value),
+    count: Number($('generate-count').value),
+  });
+  await refresh(result.id);
+  await preview(result.id);
 });
 bind('import', async () => {
   const file = $('file').files[0];

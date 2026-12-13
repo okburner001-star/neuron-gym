@@ -1,0 +1,10 @@
+{
+  "name": "neuron-gym-generator",
+  "main": "worker/question-generator.js",
+  "compatibility_date": "2025-04-01",
+  "ai": { "binding": "AI", "remote": true },
+  "vars": {
+    "AI_PROVIDER": "cloudflare",
+    "AI_MODEL": "@cf/qwen/qwen3.8-27b"
+  }
+}

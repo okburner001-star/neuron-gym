@@ -79,3 +79,9 @@ id,module,difficulty,domain,title,context,prompt,reference,checklist
 也可以使用 [本机网页后台](http://127.0.0.1:3000/admin)。打开本地开发服务后，在网页选择文件、预览并审核，再发布或回滚本机题库。刷新本地训练页即可验证。审核后可直接选择「发布到公网」。在版本列表选择一个版本后可「回滚公网题库」。后台使用本机现有 Wrangler 授权，完成部署后会核对正式站点上的题库文件并显示版本。若本机版本已更新但部署失败，可用「部署当前本机版本」重试。后台只随回环地址的开发服务运行，Cloudflare 构建不包含后台。
 
 网页后台也支持客观选择题。可下载 CSV 模板，或使用包含 `id, module, difficulty, type, prompt, answer, distractors, explanation` 字段的 JSON 数组。CSV 的干扰选项用竖线分隔，JSON 使用三个字符串。支持五个非口算模块的选择题。固定题型纳入已有抽题池，生成题型在导入题近期出现后仍可继续出生成题。文字与客观题共用发布版本，可一起回滚。
+
+### AI 批量出题
+
+在网页后台选择「AI 批量出题」，设置形式、模块、难度和 1–6 道题的数量。客观题还需选择题型。生成使用已授权的 Cloudflare Workers AI，经临时、本机监听的 Wrangler 服务调用。模型和供应商配置见 `wrangler.generator.jsonc` 与 `worker/providers.js`。
+
+整个批次通过校验后才生成草稿。可在网页逐题检查条件、正确答案、解析和文字参考答案，再点击「审核通过」与「发布到公网」。生成使用 Cloudflare 的 AI 额度。生成请求只包含出题设定和本批次需要避开的题面。
