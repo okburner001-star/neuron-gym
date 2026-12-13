@@ -464,8 +464,8 @@ function exercise() {
       <div><div class="workout-label"><strong>${title}</strong><span id="counter"></span></div><progress id="timer-progress" aria-label="训练时间"></progress></div>
       <span class="timer" id="timer"></span>
     </header>
-    ${written ? '<div class="written-panes">' : ''}
-    <section class="question" tabindex="0" aria-label="当前题目"><div><p id="question-instruction"></p><h1 id="expression" aria-live="polite"></h1>${written ? '<div id="written-context" class="written-context"></div>' : ''}</div></section>
+    ${written ? '<div class="written-panes"><p class="written-scroll-hint" id="written-scroll-hint">长题可在题目框内上下滑动</p>' : ''}
+    <section class="question" tabindex="0" aria-label="当前题目"${written ? ' aria-describedby="written-scroll-hint"' : ''}><div><p id="question-instruction"></p><h1 id="expression" aria-live="polite"></h1>${written ? '<div id="written-context" class="written-context"></div>' : ''}</div></section>
     <div class="answer" id="answer" aria-label="你的答案"></div>
     ${written ? `<textarea id="written-answer" class="written-answer" aria-label="输入你的回答" placeholder="输入你的回答…" maxlength="${writtenLimit}"></textarea>`
       : choice ? `<div class="keypad choice-pad" role="group" aria-label="答案选项">${choiceLetters.map((letter, index) =>
@@ -1002,6 +1002,7 @@ app.addEventListener('click', event => {
     case 'show-reference': {
       const heading = document.getElementById('reference-title');
       const pane = app.querySelector('.question');
+      pane.scrollIntoView({ block: 'nearest' });
       pane.scrollTop += heading.getBoundingClientRect().top - pane.getBoundingClientRect().top - 8;
       heading.focus({ preventScroll: true });
       return;

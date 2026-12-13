@@ -206,7 +206,7 @@ dialog::backdrop { background: #20203062; }
 }
 .written-panes {
   display: grid;
-  grid-template-rows: var(--written-question-height) 24px var(--written-answer-height);
+  grid-template-rows: auto var(--written-question-height) 24px var(--written-answer-height);
   align-content: start;
   gap: var(--workout-gap);
   min-height: 0;
@@ -214,6 +214,7 @@ dialog::backdrop { background: #20203062; }
   overscroll-behavior: contain;
   padding: 2px;
 }
+.written-scroll-hint { color: var(--muted); font-size: .78rem; margin: 0 2px; }
 .written-panes .written-answer {
   height: 100%;
   overflow: auto;
@@ -308,8 +309,8 @@ dialog::backdrop { background: #20203062; }
 @media (max-width: 899px) {
   .written-workout {
     position: fixed; top: var(--writing-top, 0px); inset-inline: 0;
-    --written-question-height: 120px;
-    --written-answer-height: 88px;
+    --written-question-height: 250px;
+    --written-answer-height: 144px;
   }
   .written-answer { font-size: max(16px, 1rem); }
 }
