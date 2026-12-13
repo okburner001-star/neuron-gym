@@ -1,13 +1,19 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { activeRelease, releases } from '../src/written-release.js';
+import { builtinBank } from '../src/bank.js';
+import { moduleTypes } from '../src/content.js';
 import { builtinWrittenBank } from '../src/written.js';
 import { parseQuestionCsv, validateQuestions } from './question-data.mjs';
 
 const [command, arg] = process.argv.slice(2);
 const staging = new URL('../.question-drafts/', import.meta.url);
 const releaseFile = new URL('../src/written-release.js', import.meta.url);
-const builtinIds = Object.values(builtinWrittenBank).flat().map(row => row[0]);
+const builtinIds = [
+  ...Object.values(builtinWrittenBank).flat().map(row => row[0]),
+  ...Object.values(builtinBank).flat().map(row => row[0]),
+  ...Object.values(moduleTypes).flatMap(Object.keys),
+];
 const active = releases[activeRelease] ?? [];
 const reserved = [...builtinIds, ...Object.values(releases).flat().map(item => item.id)];
 const digest = items => createHash('sha256').update(JSON.stringify(items)).digest('hex');

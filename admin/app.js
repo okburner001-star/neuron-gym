@@ -42,9 +42,14 @@ function showQuestions(items) {
   $('preview').replaceChildren(...items.map(item => {
     const article = document.createElement('article');
     const title = document.createElement('h3');
-    title.textContent = item.title;
+    title.textContent = item.format === 'objective' ? '客观选择题 · ' + item.type : item.title;
     const content = document.createElement('p');
-    content.textContent = [
+    content.textContent = item.format === 'objective' ? [
+      `${item.id} · ${item.module} · ${item.difficulty === 2 ? '正常' : '加强'}`,
+      item.prompt, '正确答案\n' + item.answer,
+      '干扰选项\n' + item.distractors.map(option => '• ' + option).join('\n'),
+      '解析\n' + item.explanation,
+    ].join('\n\n') : [
       `${item.id} · ${item.module} · ${item.domain} · ${item.difficulty === 2 ? '正常' : '加强'}`,
       item.context, item.prompt, '参考答案\n' + item.reference,
       '自评要点\n' + item.checklist.map(point => '• ' + point).join('\n'),
@@ -84,6 +89,16 @@ function bind(id, callback) {
 
 $('draft').addEventListener('change', () => { resetReview(); updateControls(); });
 $('version').addEventListener('change', () => updateControls());
+$('objective-template').addEventListener('click', () => {
+  const csv = '\uFEFFid,module,difficulty,type,prompt,answer,distractors,explanation\n' +
+    'sample-check,precision,2,check,编号须由两个大写字母组成。哪项符合？,AB,Ab|123|ABC,AB 恰好是两个大写字母。\n';
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'neuron-gym-objective-template.csv';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
 bind('import', async () => {
   const file = $('file').files[0];
   if (!file) throw new Error('请先选择文件。');

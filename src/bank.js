@@ -1,7 +1,9 @@
+import { activeRelease, releases } from './written-release.js';
+
 export const bankVersion = 'bank.2';
 
 // Each entry contains an ID, difficulty, prompt, correct option, three alternatives, and rationale.
-export const bank = {
+export const builtinBank = {
   check: [
     ['check-01', 2, '编号的开头是两个大写字母，后面跟三位数字。最后一位必须是偶数。哪个编号符合要求？',
       'QK238', ['Qk238', 'QKT28', 'QK237'], 'QK 是两个大写字母，238 是三位数字，末位 8 为偶数。'],
@@ -53,3 +55,16 @@ export const bank = {
       '工作日中位排队时间从 8 降至 6 分钟', ['平均排队时间降低两分钟', '一周各天排队时间均好转', '所有人都比以前少等两分钟'], '应保留“工作日”和“中位数”，避免扩大样本范围或替换指标。'],
   ],
 };
+
+export const importedBank = {};
+for (const item of releases[activeRelease] ?? []) {
+  if (item.format === 'objective') (importedBank[item.type] ??= []).push(item);
+}
+
+export const bank = Object.fromEntries([...new Set([...Object.keys(builtinBank), ...Object.keys(importedBank)])].map(type => [
+  type,
+  [...(builtinBank[type] ?? []), ...(importedBank[type] ?? []).map(
+    ({ id, difficulty, prompt, answer, distractors, explanation }) =>
+      [id, difficulty, prompt, answer, distractors, explanation],
+  )],
+]));

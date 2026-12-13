@@ -2,16 +2,24 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>文字题库管理 · Neuron Gym</title>
+<title>题库管理 · Neuron Gym</title>
 <link rel="stylesheet" href="/admin/styles.css">
 <main>
-  <header><a href="/">Neuron Gym</a><h1>文字题库管理</h1>
-    <p>审核文字题后，可发布到 Cloudflare 公网，也可恢复已有版本。</p></header>
+  <header><a href="/">Neuron Gym</a><h1>题库管理</h1>
+    <p>审核文字题或客观选择题后，可发布到 Cloudflare 公网，也可恢复已有版本。</p></header>
   <section><h2>导入题目</h2>
     <label for="file">选择 JSON 或 CSV 文件</label>
     <div class="row"><input id="file" type="file" accept=".json,.csv"><button id="import">校验并导入</button></div>
-    <details><summary>文件字段</summary><p><code>id, module, difficulty, domain, title, context, prompt, reference, checklist</code></p>
+    <details><summary>文字题文件字段</summary><p><code>id, module, difficulty, domain, title, context, prompt, reference, checklist</code></p>
       <p>模块为 abstraction、reasoning、decision 或 articulation。难度为 2 或 3。CSV 自评要点以竖线分隔，JSON 使用数组。</p></details>
+    <details><summary>客观选择题文件字段</summary>
+      <p><code>id, module, difficulty, type, prompt, answer, distractors, explanation</code></p>
+      <p>模块与题型对应如下。难度 2 为正常，3 为加强。CSV 的三个干扰选项用竖线分隔，JSON 使用包含三个字符串的数组。</p>
+      <ul><li>细节识别 precision：symbol、check</li><li>抽象归纳 abstraction：pattern、gist</li>
+        <li>逻辑推理 reasoning：relation、experiment</li><li>决策能力 decision：budget、priority</li>
+        <li>表达能力 articulation：sequence、summary</li></ul>
+      <button id="objective-template">下载客观题 CSV 模板</button>
+    </details>
   </section>
   <p id="status" role="status" aria-live="polite"></p>
   <section><h2>审核与发布</h2>

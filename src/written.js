@@ -84,7 +84,7 @@ const caseContext = {
   risk: '一家线上票务平台准备启用新的付款页面。你要向负责场馆和观众服务的同事说明上线风险。',
   brief: '你的公司为小店提供库存软件。团队试点了批量入库功能，现在要向管理层汇报是否值得推广。',
 };
-const published = releases[activeRelease] ?? [];
+const published = (releases[activeRelease] ?? []).filter(item => item.format !== 'objective');
 export const writtenBank = Object.fromEntries(Object.entries(builtinWrittenBank).map(([module, rows]) => [
   module,
   [...rows, ...published.filter(item => item.module === module).map(

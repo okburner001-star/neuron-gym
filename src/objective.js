@@ -1,5 +1,7 @@
 import { leastRecentlySeen } from './content.js';
-import { bank, bankVersion } from './bank.js';
+import { bank, bankVersion, importedBank } from './bank.js';
+
+import { activeRelease } from './written-release.js';
 
 const generatedVersion = 'templates.2';
 
@@ -104,13 +106,17 @@ function shuffle(choices, draw) {
 }
 
 export function objectiveQuestion(type, difficulty, draw, previous, attempts = []) {
-  const entries = bank[type];
+  const entries = bank[type] ?? [];
+  const eligible = entries.filter(entry => entry[1] === difficulty && entry[2] !== previous);
+  const recent = attempts.slice(-12).map(attempt => attempt.id);
+  // Generated topics retain a generated fallback once their imported items were seen recently.
+  const pool = leastRecentlySeen(generators[type] ? eligible.filter(entry => !recent.includes(entry[0])) : eligible,
+    attempts, entry => entry[0]);
   let item;
-  if (entries) {
-    const eligible = entries.filter(entry => entry[1] === difficulty && entry[2] !== previous);
-    const pool = leastRecentlySeen(eligible, attempts, entry => entry[0]);
+  if (pool.length) {
     const [id, , expression, answer, distractors, explanation] = pool[draw(0, pool.length - 1)];
-    item = { id, expression, answer, distractors, explanation, contentVersion: bankVersion };
+    const version = importedBank[type]?.some(entry => entry.id === id) ? bankVersion + '+' + activeRelease : bankVersion;
+    item = { id, expression, answer, distractors, explanation, contentVersion: version };
   } else {
     item = { id: type, contentVersion: generatedVersion, ...generators[type](difficulty === 3, draw) };
   }

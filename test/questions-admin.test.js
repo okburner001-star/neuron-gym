@@ -25,7 +25,9 @@ test('import, verify approval, publish, and roll back using an isolated project'
   const cli = (...args) => run('scripts/questions.mjs', ...args);
   const item = { id: 'import-1', module: 'decision', difficulty: 2, domain: '商业', title: '试点安排',
     context: '一家小店想试营业。', prompt: '写出试点安排。', reference: '先选择一个时段。', checklist: ['时间', '人手', '反馈'] };
-  await writeFile(join(cwd, 'batch.json'), JSON.stringify([item]));
+  const choice = { id: 'choice-import', module: 'precision', difficulty: 2, type: 'symbol',
+    prompt: '下面有几个 ○？ ○ △ ○', answer: '2', distractors: ['1', '3', '4'], explanation: '圆形出现两次。' };
+  await writeFile(join(cwd, 'batch.json'), JSON.stringify([item, choice]));
   const imported = cli('import', 'batch.json');
   assert.equal(imported.status, 0, imported.stderr);
   const id = imported.stdout.match(/[a-f0-9]{64}/)[0];
@@ -36,7 +38,22 @@ test('import, verify approval, publish, and roll back using an isolated project'
   const count = () => run('--input-type=module', '-e',
     "import { writtenBank, writtenContext } from './src/written.js'; console.log(writtenBank.decision.length, writtenContext({id:'import-1'}))").stdout.trim();
   assert.equal(count(), '13 一家小店想试营业。');
+  const objective = () => run('--input-type=module', '-e',
+    "import { makeQuestion } from './src/training.js'; const s={module:'precision',types:['symbol'],mode:'normal'}; const q=makeQuestion(s,[],undefined,()=>0); const next=makeQuestion(s,[{module:s.module,attempts:[q]}],q.expression,()=>0); console.log(q.id,q.options[q.value],next.id)").stdout.trim();
+  assert.equal(objective(), 'choice-import 2 symbol');
   assert.equal(cli('import', 'batch.json').status, 1);
   assert.equal(cli('rollback', 'builtin').status, 0);
   assert.equal(count(), '12');
+  assert.match(objective(), /^symbol /);
+});
+
+test('objective imports validate choices and pair module with topic', async () => {
+  const { validateQuestions } = await import('../scripts/question-data.mjs');
+  const csv = 'id,module,difficulty,type,prompt,answer,distractors,explanation\n' +
+    'choice-import,precision,2,check,选出编号,AB,Abc|BD1|A,AB 是两个大写字母';
+  const [item] = validateQuestions(parseQuestionCsv(csv));
+  assert.equal(item.format, 'objective');
+  assert.equal(item.type, 'check');
+  assert.throws(() => validateQuestions([{ ...item, distractors: ['ＡＢ', 'X', 'Y'] }]), /重复/);
+  assert.throws(() => validateQuestions([{ ...item, module: 'decision' }]), /题型与模块/);
 });
